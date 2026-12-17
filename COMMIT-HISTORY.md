@@ -25,9 +25,15 @@ This document tracks every commit following the `2.0.x` versioning schema:
   - `README.md`: CI/live/Next.js/license badges, home workspace screenshot (`docs/home.png`), stack + architecture (mermaid) refresh, testing section (21 suites/194 tests, Playwright, smoke script), new Rate Limiting section, license section, env var list completed.
   - `PROJECT-INFO.md`: reconciled to `2.2.1` — 21 suites / 194 tests, 81 commits, 18 lib modules, 29 components, MIT license, Playwright + smoke coverage, rate-limiting architecture and updated resume bullets/caveats.
   - `.env.example`: documented `MAX_PRODUCTS_PER_USER`, `SCAN_COOLDOWN_MS`, `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`.
-  - `AGENTS.md`: rule 4 now points at the active `arena/a1d6e534-pricetracked` branch instead of the stale `arena/01a030cf-pricetracked`.
+  - `AGENTS.md`: rule 4 no longer requires mirroring commits onto an Arena branch (owner: stop Arena-branch work); push to `origin/main` only.
 - **Verification (this batch)**: `bun run test` **21 files / 194 tests passed**; `bun run typecheck` clean; `bun run lint` clean; `bun run build` succeeded; `bun run smoke -- --base https://pricetracked.vercel.app --track` verified a live guest scan, stored observation, product page and cleanup against production.
 - **Intentionally not changed**: email/push alerts (still in-app only), PWA installability, synthetic history (never reintroduced), portfolio repo internals (kept the `price-trail` slug so the scheduled preview workflow keeps working).
+
+### 2.2.1 (follow-up) - drop Arena branch mirroring from agent rules
+
+- **Date**: 2026-12-17
+- **Why**: owner instructed to stop Arena-branch work; already-pushed Arena branch left as-is, no revert.
+- **Changes**: `AGENTS.md` rule 4 now requires pushing only to `origin/main`.
 
 ### 2.2.0 - phase 4: research console UI redesign (tokens, workspace, product, alerts, settings)
 
