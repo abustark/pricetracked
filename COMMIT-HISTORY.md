@@ -7,8 +7,21 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.2`** (current head is `2.2.1` — see below)
+> - **`main` → `2.2.3`** (current head is `2.2.2` — see below)
 
+
+### 2.2.2 - restore original landing and product UI
+
+- **Date**: 2026-12-17
+- **Why**: owner asked to change the UI back to their old design — the home page with the green price-history chart visual and paste-a-link tracker card ("graph thing green card to paste the link") instead of the 2.2.0 research-console workspace.
+- **Changes**:
+  - Restored the pre-redesign UI from `83f08f2` for `app/page.tsx`, `app/globals.css` (771 lines, light/dark tokens, hero chart + tracker card, watchlist list), `app/products/[id]/page.tsx` (original hero, `PriceChart`, stats grid, recent scans), `app/how-it-works/page.tsx`, `app/privacy/page.tsx` and `app/terms/page.tsx`.
+  - Removed redesign-only routes and components: `app/alerts/`, `app/settings/`, `components/AddProductBar.tsx`, `AlertsList.tsx`, `Badge.tsx`, `ChartRangeTabs.tsx`, `EmptyState.tsx`, `Notice.tsx`, `ProductChart.tsx`, `SettingsPanel.tsx`, `SiteHeader.tsx`, `StatusPill.tsx`, `SummaryCounts.tsx`, `WatchlistTable.tsx` (alerts remain inline on the home watchlist via `AlertsPanel`; theme toggle stays in the topbar).
+  - Ported the `2.2.1` soft-404 fix onto the restored product page: request-cached `loadTrackedProduct()` shared by `generateMetadata` and the page, with `app/products/[id]/loading.tsx` staying removed so bad/foreign product ids return a real HTTP 404.
+  - Kept all `2.2.1` backend work: rate limiting, MIT license, API watchlist query filters + `lib/watchlist.ts` + `tests/watchlist-query.test.ts`, smoke script and Playwright setup.
+  - `tests/e2e/smoke.spec.ts` and `scripts/smoke.mjs` updated to the restored UI (hero heading, `Product URL` field, `Track price` button, `/how-it-works` nav; `/alerts` and `/settings` checks removed).
+  - `README.md` and `PROJECT-INFO.md` reconciled to `2.2.2` (17 components, 103 tracked files, 6 app pages, restored UI description); stale `docs/home.png` screenshot removed.
+- **Verification**: not run this turn per repo rule 2 (gates only on explicit request) — push triggers CI (`lint`, `typecheck`, `test`, `build`, Playwright smoke) and the Vercel deploy.
 
 ### 2.2.1 - portfolio readiness: MIT license, rate limiting, real 404s, smoke tests
 

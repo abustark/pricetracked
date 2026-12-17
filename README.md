@@ -10,9 +10,7 @@
 > **Live demo:** https://pricetracked.vercel.app/  
 > **Repo:** https://github.com/abustark/pricetracked
 
-![PriceTracked home workspace](docs/home.png)
-
-PriceTracked is a Vercel-ready ecommerce price tracker with a fast, research-console UI. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts and a full price-history workspace.
+PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts and a full price-history workspace.
 
 Paste one product URL to record price snapshots over time and report:
 
@@ -88,7 +86,7 @@ bun run test:watch
 
 Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
-**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — workspace render, theme persistence, navigation, alerts/settings empty states, legal pages and real HTTP 404s for bad product ids and unknown routes.
+**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, legal pages and real HTTP 404s for bad product ids and unknown routes.
 
 ```bash
 bunx playwright install chromium   # once locally (CI installs Chromium too)

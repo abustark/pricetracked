@@ -81,10 +81,8 @@ await check("readiness /api/health reports database up", async () => {
 });
 
 for (const [path, marker] of [
-  ["/", "PriceTracked"],
+  ["/", "Track prices"],
   ["/how-it-works", "PriceTracked"],
-  ["/alerts", "Alerts"],
-  ["/settings", "Settings"],
   ["/privacy", "Privacy"],
   ["/terms", "Terms"]
 ]) {

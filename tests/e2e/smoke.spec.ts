@@ -1,19 +1,17 @@
 import { expect, test } from "@playwright/test";
 
 test.describe("PriceTracked browser smoke", () => {
-  test("home page renders the workspace, form and navigation", async ({ page }) => {
+  test("home page renders the hero, tracker form and navigation", async ({ page }) => {
     await page.goto("/");
 
-    await expect(page.getByRole("heading", { level: 1, name: "Price research workspace" })).toBeVisible();
-    await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Track prices/i })).toBeVisible();
     const nav = page.getByRole("navigation", { name: "Main navigation" });
-    await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
+    await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "How it works" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
 
-    const urlInput = page.getByLabel("Product link");
-    await expect(urlInput).toBeVisible();
-    await expect(page.getByRole("button", { name: "Track" })).toBeVisible();
+    await expect(page.getByLabel("Product URL")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Track price" })).toBeVisible();
   });
 
   test("theme switch toggles the document theme and persists", async ({ page }) => {
@@ -30,20 +28,12 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(html).toHaveAttribute("data-theme", after!);
   });
 
-  test("nav links reach the engineering, alerts and settings pages", async ({ page }) => {
+  test("nav link reaches the how-it-works page", async ({ page }) => {
     await page.goto("/");
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     await nav.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/\/how-it-works$/);
-    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
-
-    await page.goto("/alerts");
-    await expect(page.getByRole("heading", { level: 1, name: "Alerts" })).toBeVisible();
-    await expect(page.getByText("Sign in to see your alerts")).toBeVisible();
-
-    await page.goto("/settings");
-    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
-    await expect(page.getByText("Sign in for account features")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "How it works" })).toBeVisible();
   });
 
   test("legal pages render", async ({ page }) => {
