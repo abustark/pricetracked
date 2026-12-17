@@ -49,9 +49,10 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
           dangerouslySetInnerHTML={{
             __html: `
               try {
-                var theme = localStorage.getItem("pricetracked-theme");
+                var saved = localStorage.getItem("pricetracked-theme");
                 var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-                document.documentElement.dataset.theme = theme || (prefersDark ? "dark" : "light");
+                var theme = saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light");
+                document.documentElement.dataset.theme = theme;
               } catch (_) {}
             `
           }}

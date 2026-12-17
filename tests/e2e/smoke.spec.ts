@@ -9,6 +9,8 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "How it works" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
     await expect(page.getByLabel("Product URL")).toBeVisible();
     await expect(page.getByRole("button", { name: "Track price" })).toBeVisible();
@@ -34,6 +36,17 @@ test.describe("PriceTracked browser smoke", () => {
     await nav.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/\/how-it-works$/);
     await expect(page.getByRole("heading", { level: 1, name: "How it works" })).toBeVisible();
+  });
+
+  test("standalone alerts and settings pages render", async ({ page }) => {
+    await page.goto("/alerts");
+    await expect(page.getByRole("heading", { level: 1, name: "Alerts" })).toBeVisible();
+    await expect(page.getByText(/Sign in to see your alerts/i)).toBeVisible();
+
+    await page.goto("/settings");
+    await expect(page.getByRole("heading", { level: 1, name: "Settings" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Appearance" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Account" })).toBeVisible();
   });
 
   test("legal pages render", async ({ page }) => {

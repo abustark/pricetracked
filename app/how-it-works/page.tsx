@@ -20,6 +20,8 @@ export default function HowItWorksPage() {
         </Link>
         <nav className="main-nav" aria-label="Main navigation">
           <Link href="/#watchlist">Watchlist</Link>
+          <Link href="/alerts">Alerts</Link>
+          <Link href="/settings">Settings</Link>
         </nav>
       </header>
 

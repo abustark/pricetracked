@@ -7,8 +7,23 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.3`** (current head is `2.2.2` — see below)
+> - **`main` → `2.2.4`** (current head is `2.2.3` — see below)
 
+
+### 2.2.3 - reintegrate console functionality into the restored classic UI with polish
+
+- **Date**: 2026-12-18
+- **Why**: owner asked to keep the original warm/teal landing + product UI from `2.2.2` but restore the useful research-console functionality and polish it with features/design changes — without changing the reverted UI.
+- **Changes**:
+  - `components/WatchlistTable.tsx` (new): classic product-card list enhanced with URL-driven search / store / status filters, latest/title/target sorting, 20-per-page pagination, status + target badges, and row actions — rescan (`POST /api/products/:id/scan`, 429/409 handled), pause/resume (`PATCH {active}`), and remove (confirm + `DELETE`); guest sync banner and empty/no-match states preserved.
+  - `app/page.tsx`: home now loads the watchlist through `lib/watchlist.ts` (`queryWatchlist` + `watchlistSummary`) with `searchParams`, keeps the hero chart + green paste-a-link tracker card untouched, adds `Alerts` / `Settings` to the top nav, and drops the now-unused `ProductList` component (`components/ProductList.tsx` removed; `ProductList` replaced by `WatchlistTable`).
+  - `app/alerts/page.tsx` (new): standalone in-app alerts history page (signed-out prompt, empty state, `AlertsPanel` with mark-read / dismiss / bulk mark-read) in the classic shell.
+  - `app/settings/page.tsx` + `components/SettingsPanel.tsx` (new): standalone appearance (light / dark / system theme picker persisted to `localStorage`, synced with the topbar toggle and inline FOUC script) + Google account summary/sign-out panel.
+  - `components/ProductChart.tsx` + `components/ChartRangeTabs.tsx` (new): client-side 7D / 30D / ALL history-range tabs wrapping `PriceChart` on `app/products/[id]/page.tsx` without remounting the chart.
+  - `app/how-it-works/page.tsx`, `app/privacy/page.tsx`, `app/terms/page.tsx`: added `Alerts` / `Settings` nav links; `app/layout.tsx` theme bootstrap now normalises saved `light`/`dark` and falls back to the system preference.
+  - `app/globals.css`: appended a 2.2.3 polish block (228 lines) — nav underline/logo motion, hero gradient/em text, card hover transitions, filter/row-action/range-tab/settings/theme-picker styles, chart/product polish, responsive rules for the new controls.
+  - `tests/e2e/smoke.spec.ts` + `scripts/smoke.mjs`: added `/alerts` and `/settings` coverage; README and `PROJECT-INFO.md` reconciled to `2.2.3` (20 components, 8 app pages, 108 tracked files, 90 TS/TSX/CSS files, 7 Playwright tests, MIT license, 85 commits).
+- **Verification**: not run this turn per repo rule 2 (gates only on explicit request) — push triggers CI (`lint`, `typecheck`, `test`, `build`, Playwright smoke) and the Vercel deploy. Preceding `2.2.2` was verified live before this batch: CI success and production serving the restored old UI with real 404 for `/products/not-an-id`.
 
 ### 2.2.2 - restore original landing and product UI
 

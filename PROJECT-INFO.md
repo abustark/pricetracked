@@ -6,7 +6,7 @@
 > and tone to the target (resume = dense & quantified; portfolio = readable &
 > story-driven).
 >
-> **Last reconciled with the code:** `2.2.2` (2026-12-17).
+> **Last reconciled with the code:** `2.2.3` (2026-12-18).
 
 ---
 
@@ -20,7 +20,7 @@
 | Live site | https://pricetracked.vercel.app |
 | Source | https://github.com/abustark/pricetracked |
 | License | MIT (see `LICENSE`) |
-| Status | Production-deployed on Vercel, actively maintained (2026, 84 commits on `main` per GitHub) |
+| Status | Production-deployed on Vercel, actively maintained (2026, 85 commits on `main` per GitHub) |
 
 **One-liners (pick by context):**
 - *10 words:* Ecommerce price tracker with Google sign-in, history charts, cron rescans.
@@ -34,7 +34,7 @@
 | Category | Technology | Version | Role |
 |---|---|---|---|
 | Framework | Next.js (App Router) | ^15.3.0 | SSR pages + API routes, Turbopack dev `:3010` |
-| UI | React | ^19.0.0 | Server + client components (17 in `components/`) |
+| UI | React | ^19.0.0 | Server + client components (20 in `components/`) |
 | UI DOM | react-dom | ^19.0.0 | Rendering |
 | Language | TypeScript | ^5.8.0 | Strict, `tsc --noEmit` gate |
 | Database | MongoDB Atlas | via `mongodb` ^6.16.0 driver (no ORM) | `products` + `price_samples` + `alert_events` |
@@ -43,20 +43,20 @@
 | Validation | zod | ^3.24.3 | `POST /api/products {url}` schema |
 | Hosting | Vercel Functions | `app/api/*` routes | Production deployment |
 | Cron | Vercel Cron | `0 0 * * *` daily UTC → `GET /api/cron/scan` | Scheduled rescans (Hobby: daily maximum) |
-| Styling | Custom CSS | `app/globals.css` 771 lines, no framework | Light/dark themes, paper `#f7f4ec` / dark `#0c1414` |
+| Styling | Custom CSS | `app/globals.css` 999 lines, no framework | Light/dark themes, paper `#f7f4ec` / dark `#0c1414` |
 | Fonts | Geist, Geist_Mono, Fraunces, Playfair_Display | via Next fonts | Body / mono / display |
 | Charts | Hand-rolled SVG | `PriceChart.tsx` 379 lines, no chart lib | 720×300 interactive chart, timestamp-scaled x-axis |
 | SEO | metadataBase, OG ImageResponse, `icon.svg` | — | Discoverability |
 | Lint | ESLint | ^9.25.0 + `eslint-config-next` | `bun run lint` |
 | Tests | Vitest + Playwright | ^5.1.0 / ^1.66.0 | `bun run test` — 21 unit suites / 194 tests (I/O mocked); `bun run test:e2e` — Playwright Chromium smoke; `scripts/smoke.mjs` live HTTP check |
 | CI | GitHub Actions | `.github/workflows/ci.yml` | `bun install --frozen-lockfile` → lint → typecheck → test → build → Playwright browser smoke |
-| VCS | Git / GitHub | `main` only | 84 commits, trunk-based |
+| VCS | Git / GitHub | `main` only | 85 commits, trunk-based |
 
 ---
 
 ## 3. Architecture (how it fits together)
 
-- **App Router + Auth.js + raw Mongo driver:** server components (`page.tsx`, `products/[id]/page.tsx`, `ProductList`, `BuyAdviceCard`) read Mongo directly via `lib/db.ts` (global client caching, 7 indexes); client components (`TrackForm`, `PriceChart`, `TargetPriceAlert`, `RescanButton`, `GoogleSignInPill`, `AlertsPanel`) call the 12 API routes.
+- **App Router + Auth.js + raw Mongo driver:** server components (`page.tsx`, `products/[id]/page.tsx`, `BuyAdviceCard`) read Mongo via `lib/db.ts` (global client caching, 7 indexes) or the shared `lib/watchlist.ts` query layer; client components (`TrackForm`, `WatchlistTable`, `ProductChart`, `PriceChart`, `ChartRangeTabs`, `TargetPriceAlert`, `RescanButton`, `GoogleSignInPill`, `AlertsPanel`, `SettingsPanel`) call the 12 API routes.
 - **Two auth paths, one session cookie:** standard `[...nextauth]` handler plus a fast popup flow — `GoogleSignInPill` fetches a server-signed state token (`GET /api/auth/google/start`), opens Google OAuth (520×620) with an S256 PKCE challenge, `/auth/google/callback` posts the code to `POST /api/auth/google`, which verifies the server-bound state (HMAC, 10-min window, single-use nonce) before exchanging + verifying and sets the same `authjs.session-token` JWT cookie, then reloads.
 - **History window + time axis:** `lib/history.ts` serves the latest 1,000 observed samples (chronological) plus full-range aggregates, and `lib/chart-scale.ts` scales the chart x-axis by timestamp so equal distance means equal elapsed time and gaps stay visible.
 - **Guest-first with explicit claim:** signed-out visitors get an httpOnly `pricetracked-guest-id` UUID cookie (180d) via `getOrCreateViewer`; lists are guest-scoped with a sync banner. `getViewer()` is a **read-only** resolver; the guest→account move is an **explicit, idempotent operation** (`POST /api/claim`, `claimGuestProducts` in `lib/viewer.ts`) triggered once by a `claim-pending` cookie the auth flows set at the sign-in transition — atomic per-product claims, sample re-pointing on URL merges, and honest inline status (saved count / failure + retry) on the homepage. Guests never receive alert events (`lib/guest.ts`).
@@ -65,7 +65,7 @@
 - **Scan quotas and cooldowns:** watchlist creation is bounded by `MAX_PRODUCTS_PER_USER` (default 20, cap 100) per viewer; manual rescans of the same product respect `SCAN_COOLDOWN_MS` (default 10 minutes, 0 disables) enforced before the scan lock is claimed.
 - **Honest cadence:** `lib/schedule.ts` is the single source of truth — daily cron (`CRON_SCHEDULE`), 24h `CRON_CADENCE_HOURS`, effective cadence `max(scanEveryHours, 24)`, and the **dispatcher due-slot policy** (`nextDueSlot`) so the next scan is due from the cron slot boundary the attempt happened in — a scan finishing just after midnight is due at the very next daily run instead of drifting to ~48h. Vercel Hobby only permits daily cron, so the UI and defaults never advertise 6h.
 - **Genuine history only:** price statistics, charts and buy advice use only real observations (`direct`/`proxy` — `OBSERVED_SOURCES` in `lib/analytics.ts`). The former synthetic 6-point backfill (`mrp-baseline`/`historical`) was removed in `2.0.2`; new products start with one real scan and an honest "Gathering baseline" state, and `scripts/migrate-synthetic-history.mjs` removes legacy synthetic rows (dry-run → backup → delete/restore).
-- **In-app target alerts:** `lib/alerts.ts` creates an event only on a genuine above→at-or-below crossing (`shouldCreateAlertEvent`), guarded by the product's `targetPriceReached` transition state plus a unique `{productId,target,observedAt}` index. The crossing event is **persisted before** the reached state advances — a failed insert holds the state back and retries on the next scan instead of losing the alert. Events are listed on the watchlist (`AlertsPanel`), can be marked read/dismissed, and cascade-delete with the product. No email/push channel exists.
+- **In-app target alerts:** `lib/alerts.ts` creates an event only on a genuine above→at-or-below crossing (`shouldCreateAlertEvent`), guarded by the product's `targetPriceReached` transition state plus a unique `{productId,target,observedAt}` index. The crossing event is **persisted before** the reached state advances — a failed insert holds the state back and retries on the next scan instead of losing the alert. Events are listed on the watchlist (`AlertsPanel`), logged in on `/alerts`, can be marked read/dismissed, and cascade-delete with the product. No email/push channel exists.
 - **Observability + readiness:** `lib/log.ts` emits one-line JSON events (`scan_ok`, `scan_failed`, `cron_scan_summary`) with store, source, attempts, counts, duration and schedule — never URLs, tokens, emails or user ids. `GET /api/health` performs a MongoDB `ping` with a 3s timeout and returns 200 (`db:"up"`) or 503 (`db:"down"`) with `cache-control: no-store` and no secrets.
 - **Write-endpoint rate limiting:** `lib/rate-limit.ts` is a zero-dependency in-memory fixed-window limiter keyed by caller IP (`x-forwarded-for` first hop, else `x-real-ip`). `POST /api/products` and `POST /api/claim` share a `track` bucket; `POST /api/products/[id]/scan` has its own `rescan` bucket. Over-limit requests get `429` with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` (default 20 requests / 60s, env-tunable via `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS`). Scope is honest: counters are best-effort per serverless instance (no shared store), while the per-viewer quota and rescan cooldown are the durable MongoDB-enforced limits.
 
@@ -77,27 +77,28 @@
 2. **4 dedicated + 1 generic adapters** — Amazon India, Flipkart, Myntra, AJIO regex paths plus schema.org/OG/generic fallback for the wider web; URL normalisation preserves `affid/asin/pid/sku/tag`.
 3. **Price stats** — highest+date, lowest+date, most-common + %, change count, avg change frequency, current/stock/source; `calculatePriceStats` in `lib/analytics.ts`; mixed currencies are never averaged (latest observed currency wins). History endpoints serve the **latest** 1,000 samples with full-range count/extrema computed separately (`lib/history.ts`).
 4. **Buy advice** — verdict `BUY NOW / FAIR PRICE / WAIT` with deal score /100, SVG gauge, headline + reason, trend (📉/📈/⚖️) + **range position** (observed-range position, not a percentile) + savings chips; thresholds ≥75 buy, ≥48 fair; a **minimum-evidence gate** (≥10 observations across ≥14 days) returns a "Building history" state instead of confident claims; single-sample `Gathering Baseline` state.
-5. **Interactive SVG chart** — 720×300, **timestamp-scaled x-axis** (`lib/chart-scale.ts`), downsampled to 220 points (preserves first/last/min/max), MRP dashed line, live vs proxy dots, crosshair + keyboard (arrows/Home/End/Escape) inspection, ARIA summary, legend + snapshot count.
-6. **Target-price alerts (in-app)** — `PATCH /api/products/:id`, number input + −5%/−10%/−15%/Lowest presets, progress bar, on/paused state, `🎯 Target Price Reached!` state + list badges, and an idempotent alert-event history on the watchlist (read/dismiss, links to products, cascade delete); no email/push channel.
+5. **Interactive SVG chart** — 720×300, **timestamp-scaled x-axis** (`lib/chart-scale.ts`), downsampled to 220 points (preserves first/last/min/max), MRP dashed line, live vs proxy dots, crosshair + keyboard (arrows/Home/End/Escape) inspection, ARIA summary, legend + snapshot count; wrapped by `ProductChart` with client-side 7D/30D/ALL range tabs that filter loaded snapshots without remounting the chart.
+6. **Target-price alerts (in-app)** — `PATCH /api/products/:id`, number input + −5%/−10%/−15%/Lowest presets, progress bar, on/paused state, `🎯 Target Price Reached!` state + list badges, and an idempotent alert-event history on the watchlist and standalone `/alerts` page (read/dismiss, bulk mark-read, links to products, cascade delete); no email/push channel.
 7. **Manual rescan + reset** — `POST /api/products/:id/scan` claims the scan lock (409 when busy); `DELETE /api/products/:id/samples` confirms → clears samples + last-price metadata → next scan rebuilds genuine history.
 8. **Guest-to-account migration (explicit, idempotent)** — private browser watchlist; the move to the Google account is an explicit `POST /api/claim` operation triggered once by the auth flows' `claim-pending` cookie, with atomic per-product claims, duplicate-merge by `normalizedUrl` (samples re-pointed, guest docs deleted), and honest inline status (saved count or failure + retry) — reads never mutate data; a failed watchlist load shows an honest service notice instead of a silently empty list.
 9. **Recent-drops tape** — `GET /api/recent-drops` (6h browser window, 14-URL pool, ≤5 scan attempts, returns 3) with skeleton → `▼ %/₹` chips; prices are scanned live, never hardcoded.
 10. **Google sign-in UX** — `G Sign in` pill, popup + blocked-popup redirect fallback, `details` account menu (avatar/name/email + server-action sign-out), `Sign-in setup` disabled state when creds missing.
 11. **Dark/light theme** — `data-theme` + `localStorage pricetracked-theme`, FOUC-prevent inline script, `role=switch` toggle, per-scheme `themeColor`, reduced-motion support.
-12. **Content + legal** — `/how-it-works`, `/privacy`, `/terms`, iPhone-style `BackButton`, `SiteFooter` (Stores + Legal + `abufolio.vercel.app` credit), `not-found` page.
+12. **Content + legal + settings** — `/how-it-works`, `/privacy`, `/terms`, standalone `/alerts`, `/settings` (appearance light/dark/system picker + account sign-out panel), iPhone-style `BackButton`, `SiteFooter` (Stores + Legal + `abufolio.vercel.app` credit), `not-found` page.
 13. **Scraper-proxy support** — `SCRAPER_PROXY_ENDPOINT/TOKEN/URL_PARAM/TOKEN_PARAM/AUTH_HEADER` (query- or header-token styles) for legal render providers; manual redirects and same-origin validation.
 14. **Security** — per-user `{userId,normalizedUrl}` uniqueness, `viewer.userId`-scoped detail/update/rescan/delete queries (`notFound`/404 on cross-user), `CRON_SECRET` gate, SSRF/redirect/DNS safeguards, response-type/size limits, per-IP fixed-window rate limiting on public write endpoints (`429` + `Retry-After`), `sanitizeErrorMessage` (masks secrets, preserves bot/proxy/captcha hints, 200-char cap).
 15. **Scheduler reliability** — atomic scan claim + stale-lock recovery, bounded batch/time budget, failure backoff with last-price preservation, distinct last-success vs last-attempt UI state.
 16. **Tests + CI** — 21 Vitest suites (194 tests) with `fetch`/DNS/MongoDB mocked plus Playwright browser smoke tests (`tests/e2e/smoke.spec.ts`), a zero-dependency `scripts/smoke.mjs` live HTTP check (read-only or `--track` round trip), and GitHub Actions running lint → typecheck → test → build → Playwright smoke.
 17. **Observability** — structured scan/cron JSON logs and a real readiness endpoint that pings MongoDB.
 18. **Accessibility** — skip link, visible focus rings, 44px nav/control targets, keyboard-operable chart, labelled live regions, `aria-invalid`/`aria-describedby` form-error association, `prefers-reduced-motion` handling, WCAG-AA light/dark muted text.
+19. **Watchlist management** — URL-driven search/store/status filters, latest/title/target sorting, 20-per-page pagination (`WatchlistTable` + `lib/watchlist.ts`), rescan/pause/remove row actions, chart range tabs, and standalone `/alerts` + `/settings` pages layered onto the original warm/teal landing + product design without changing its look.
 
 ---
 
 ## 5. Quality & testing
 
 - **Unit tests (Vitest):** `bun run test` / `bun run test:watch`, configured in `vitest.config.mts` (node environment, `@` alias). 21 suites / 194 tests: analytics, schedule, stores/short-links, URL guard, scanner parsing, scanner fetch, scanner identity, scanner scheduler, target-alert decision, alert lifecycle, alert durability, history, chart-scale, guest claim, claim route, auth state, auth Google route, route ownership, error sanitisation, rate limiting. `fetch`, `node:dns/promises` and `@/lib/db` are mocked — no test touches the network, DNS or a real database.
-- **Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs 6 Chromium tests in `tests/e2e/smoke.spec.ts` — landing-page render (hero heading, main navigation, paste-a-link form), theme switch persistence, `/how-it-works` navigation, legal pages, real HTTP 404 for an invalid product id, and 404 for an unknown route. Set `E2E_BASE_URL=https://pricetracked.vercel.app` to run the same tests against production.
+- **Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs 7 Chromium tests in `tests/e2e/smoke.spec.ts` — landing-page render (hero heading, main navigation, paste-a-link form), theme switch persistence, `/how-it-works` navigation, standalone `/alerts` and `/settings` pages, legal pages, real HTTP 404 for an invalid product id, and 404 for an unknown route. Set `E2E_BASE_URL=https://pricetracked.vercel.app` to run the same tests against production.
 - **Live HTTP smoke check:** `scripts/smoke.mjs` (`bun run smoke`) checks readiness, public pages, real 404s, the recent-drops feed and — with `--track` — a full guest tracking round trip (POST product URL → stored observation → product page → cleanup DELETE).
 - **Gates wired in CI:** `bun run lint` (ESLint `next/core-web-vitals`), `bun run typecheck` (`tsc --noEmit`, strict, ES2017, `@/*` alias), `bun run test`, `bun run build` (`next build`), then `bunx playwright install --with-deps chromium` + `bun run test:e2e`. All scripts run via Bun (repo rule 5); CI and Vercel install frozen from `bun.lock` (`bun install --frozen-lockfile`); `package-lock.json` removed in `2.1.1`. `.github/workflows/ci.yml` runs with placeholder env values and no real services; browser smoke tests stay on signed-out pages.
 - **Docs in-repo:** `README.md` (badges, screenshots, setup, architecture, testing, deployment, provenance, alerts, rate limiting, observability, API, data model), `PROJECT-INFO.md`, `AGENTS.md`, `COMMIT-HISTORY.md`, `LICENSE` (MIT), `.env.example`.
@@ -106,15 +107,15 @@
 
 ## 6. Scale metrics (quantifiables)
 
-- **103** git-tracked files; **~10,800 lines** across 85 TS/TSX/CSS files (largest `lib/scanner.ts` 1,123, `app/globals.css` 771, `components/PriceChart.tsx` 379).
+- **108** git-tracked files; **~11,800 lines** across 90 TS/TSX/CSS files (largest `lib/scanner.ts` 1,123, `app/globals.css` 999, `components/PriceChart.tsx` 379).
 - **12 API route files / 17 method handlers** (GET×7, POST×5, PATCH×2, DELETE×3) — including `POST /api/claim` and `GET /api/auth/google/start`; `GET /api/products` supports queryable watchlist filters (`q/store/status/sort/page/limit`). Public write POSTs are per-IP rate limited in memory (default 20 req / 60s).
-- **17 components** (server + client split: `TrackForm`, `ProductList`, `PriceChart`, `AlertsPanel`, `ClaimWatchlist`, `RecentDrops`, `BuyAdviceCard`, `TargetPriceAlert`, `RescanButton`, `ResetHistoryButton`, `ProductImage`, `AuthButton`, `ThemeToggle`, `BackButton`, `GoogleSignInPill`, `SiteFooter`, `Icons`), **18 lib modules** (incl. `lib/watchlist.ts`, `lib/rate-limit.ts`), **6 app pages** (`/`, `/products/[id]`, `/how-it-works`, `/privacy`, `/terms`, `/auth/google/callback`) plus `layout`, `not-found` and `opengraph-image`.
-- **Test suite:** 21 Vitest suites / 194 unit tests + 6 Playwright Chromium smoke tests + live HTTP smoke script (`scripts/smoke.mjs`).
+- **20 components** (server + client split: `TrackForm`, `WatchlistTable`, `ProductChart`, `ChartRangeTabs`, `SettingsPanel`, `PriceChart`, `AlertsPanel`, `ClaimWatchlist`, `RecentDrops`, `BuyAdviceCard`, `TargetPriceAlert`, `RescanButton`, `ResetHistoryButton`, `ProductImage`, `AuthButton`, `ThemeToggle`, `BackButton`, `GoogleSignInPill`, `SiteFooter`, `Icons`), **18 lib modules** (incl. `lib/watchlist.ts`, `lib/rate-limit.ts`), **8 app pages** (`/`, `/products/[id]`, `/how-it-works`, `/privacy`, `/terms`, `/alerts`, `/settings`, `/auth/google/callback`) plus `layout`, `not-found` and `opengraph-image`.
+- **Test suite:** 21 Vitest suites / 194 unit tests + 7 Playwright Chromium smoke tests + live HTTP smoke script (`scripts/smoke.mjs`).
 - **3 collections, 7 indexes** (`products`: unique `{userId,normalizedUrl}`, `{active,nextScanAt}`, `{userId,updatedAt}`; `price_samples`: `{productId,capturedAt}`, `{productId,price}`; `alert_events`: `{userId,observedAt}`, unique `{productId,target,observedAt}`).
 - **4 dedicated stores + 1 generic**; **14-URL** recent-drops pool; **3 demo chips** (iPhone 16, WH-1000XM5, Pegasus).
 - Up to **1,000 observed samples** (`direct`/`proxy`) loaded per detail page, last **12** shown in "Recent scans"; chart downsamples to **220** points.
 - Cron bounds: **10** products per run by default (**50** max) within a **45s** budget; **5-minute** stale-lock TTL; **20** tracked products per user by default (**100** max); **10-minute** rescan cooldown.
-- **84 commits** on `main`.
+- **85 commits** on `main`.
 
 ---
 

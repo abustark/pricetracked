@@ -1,12 +1,14 @@
 import Link from "next/link";
 import { loadAlertEvents } from "@/lib/alerts";
-import { getDb } from "@/lib/db";
 import { getViewer } from "@/lib/viewer";
+import { queryWatchlist, watchlistSummary } from "@/lib/watchlist";
+import type { ProductStatus } from "@/lib/watchlist";
 import type { AlertEventView, ProductDocument } from "@/lib/types";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import { ClaimWatchlist } from "@/components/ClaimWatchlist";
 import { TrackForm } from "@/components/TrackForm";
-import { ProductList } from "@/components/ProductList";
+import { WatchlistTable } from "@/components/WatchlistTable";
+import type { WatchlistProduct } from "@/components/WatchlistTable";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SiteFooter } from "@/components/SiteFooter";
 import { AuthButton } from "@/components/AuthButton";
@@ -15,12 +17,51 @@ import { Icon, LogoMark } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
+
+function firstParam(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+export default async function Home({ searchParams }: Props) {
   const viewer = await getViewer();
-  const watchlist = viewer.userId ? await loadProducts(viewer.userId) : { products: [], failed: false };
-  const products = watchlist.products;
-  const alerts = viewer.signedIn && viewer.userId ? await loadAlerts(viewer.userId) : [];
   const signedIn = viewer.signedIn;
+  const userId = viewer.userId;
+  const params = await searchParams;
+  const page = Math.max(1, Number.parseInt(firstParam(params.page) || "1", 10) || 1);
+  const query = {
+    q: firstParam(params.q),
+    store: firstParam(params.store),
+    status: firstParam(params.status),
+    sort: firstParam(params.sort) || "latest",
+    page,
+    limit: 20
+  };
+
+  let products: WatchlistProduct[] = [];
+  let total = 0;
+  let stores: string[] = [];
+  let summary = { tracking: 0, reached: 0, attention: 0 };
+  let failed = false;
+
+  if (userId) {
+    try {
+      const [summaryResult, pageResult] = await Promise.all([
+        watchlistSummary(userId),
+        queryWatchlist(userId, query)
+      ]);
+      summary = summaryResult;
+      total = pageResult.total;
+      stores = pageResult.stores;
+      products = pageResult.products.map(serializeProduct);
+    } catch {
+      failed = true;
+    }
+  }
+
+  const alerts = signedIn && userId ? await loadAlerts(userId) : [];
 
   return (
     <main className="shell home-shell" id="main-content">
@@ -32,6 +73,8 @@ export default async function Home() {
         <nav className="main-nav" aria-label="Main navigation">
           <Link href="/how-it-works">How it works</Link>
           <a href="#watchlist">Watchlist</a>
+          <Link href="/alerts">Alerts</Link>
+          <Link href="/settings">Settings</Link>
         </nav>
         <div className="top-actions">
           <AuthButton session={viewer.session} />
@@ -106,10 +149,10 @@ export default async function Home() {
             <div className="section-label"><span className="section-label-line" /> Watchlist</div>
             <h2>Products you&apos;re tracking.</h2>
           </div>
-          <span className="list-count">{products.length} {products.length === 1 ? "item" : "items"}</span>
+          <span className="list-count">{summary.tracking} {summary.tracking === 1 ? "item" : "items"}</span>
         </div>
         {signedIn ? <AlertsPanel initialAlerts={alerts} /> : null}
-        {watchlist.failed ? (
+        {failed ? (
           <div className="service-notice" role="status">
             <Icon name="globe" size={15} />
             <span>
@@ -118,29 +161,19 @@ export default async function Home() {
             </span>
           </div>
         ) : (
-          <ProductList products={products.map((product) => serializeProduct(product))} signedIn={signedIn} />
+          <WatchlistTable
+            initialProducts={products}
+            initialTotal={total}
+            stores={stores}
+            signedIn={signedIn}
+            summary={summary}
+          />
         )}
       </section>
 
       <SiteFooter />
     </main>
   );
-}
-
-async function loadProducts(userId?: string): Promise<{ products: ProductDocument[]; failed: boolean }> {
-  if (!userId) return { products: [], failed: false };
-  try {
-    const db = await getDb();
-    const products = await db
-      .collection<ProductDocument>("products")
-      .find({ userId })
-      .sort({ updatedAt: -1 })
-      .limit(50)
-      .toArray();
-    return { products, failed: false };
-  } catch {
-    return { products: [], failed: true };
-  }
 }
 
 async function loadAlerts(userId: string): Promise<AlertEventView[]> {
@@ -151,13 +184,11 @@ async function loadAlerts(userId: string): Promise<AlertEventView[]> {
   }
 }
 
-function serializeProduct(product: ProductDocument) {
+function serializeProduct(product: ProductDocument & { status: ProductStatus }): WatchlistProduct {
   return {
     ...product,
-    _id: product._id?.toString(),
-    createdAt: product.createdAt.toISOString(),
-    updatedAt: product.updatedAt.toISOString(),
-    nextScanAt: product.nextScanAt.toISOString(),
-    lastScannedAt: product.lastScannedAt?.toISOString()
+    _id: product._id?.toString() ?? "",
+    storeLabel: product.storeLabel,
+    lastScannedAt: product.lastScannedAt?.toISOString() ?? null
   };
 }

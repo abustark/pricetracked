@@ -10,7 +10,7 @@
 > **Live demo:** https://pricetracked.vercel.app/  
 > **Repo:** https://github.com/abustark/pricetracked
 
-PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts and a full price-history workspace.
+PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts (inline plus a standalone history page), a searchable watchlist with rescan/pause/remove actions, and appearance/account settings.
 
 Paste one product URL to record price snapshots over time and report:
 
@@ -49,6 +49,7 @@ flowchart LR
 
 - **Scanner isolation:** `lib/scanner.ts` handles fetching, redirect/DNS/SSRF validation, identity-bound HTML parsing and availability extraction. `lib/analytics.ts`, `lib/history.ts` and `lib/chart-scale.ts` turn stored observations into stats, buy advice and the timestamp-scaled chart axis without knowing how prices were fetched.
 - **Single scan policy:** every trigger (track, manual rescan, cron) flows through the same atomic claim → scan → release path, with a 5-minute stale-lock TTL, per-user product quota and manual-rescan cooldown.
+- **Watchlist & settings:** the classic watchlist cards gain URL-driven search/store/status filters, latest/title/target sorting, 20-per-page pagination and rescan/pause/remove row actions (`WatchlistTable`); product charts switch between 7D/30D/ALL windows client-side (`ProductChart` + `ChartRangeTabs`); standalone `/alerts` and `/settings` pages (theme light/dark/system + account sign-out) reuse the original warm/teal design system.
 - **Genuine history only:** charts and advice use `direct`/`proxy` observations only — no synthetic rows.
 
 ## Local Setup
@@ -86,7 +87,7 @@ bun run test:watch
 
 Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
-**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, legal pages and real HTTP 404s for bad product ids and unknown routes.
+**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, standalone `/alerts` and `/settings` pages, legal pages and real HTTP 404s for bad product ids and unknown routes.
 
 ```bash
 bunx playwright install chromium   # once locally (CI installs Chromium too)
@@ -196,7 +197,7 @@ Target-price alerts are **in-app only**. There is no email or push delivery, and
 - **Durability:** the crossing event is persisted *before* the reached state advances. If the alert insert fails, `targetPriceReached` stays `false` and the next genuine scan retries the crossing (the event insert is idempotent) instead of losing the alert permanently.
 - Setting a target while the current price is already at or below it shows the reached state immediately (with copy explaining the price was already below the target); it does not fabricate a crossing event.
 - Pausing keeps the target and price tracking but suppresses new alert events until resumed.
-- The watchlist shows a compact alert history (`AlertsPanel`): each event links to its product, can be marked read or dismissed, and can be bulk-marked read. Deleting a product deletes its alert events. Signed-out/guest tracking has no alert history surface.
+- The watchlist shows a compact alert history (`AlertsPanel`), and the standalone `/alerts` page shows the same in-app-only history: each event links to its product, can be marked read or dismissed, and can be bulk-marked read. Deleting a product deletes its alert events. Signed-out/guest tracking has no alert history surface.
 
 ## Parsing, History & Honest Labels
 

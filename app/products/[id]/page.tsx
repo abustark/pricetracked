@@ -9,7 +9,7 @@ import { getFullRangeSummary, getLatestSamples } from "@/lib/history";
 import { getEffectiveScanEveryHours } from "@/lib/schedule";
 import { getViewer } from "@/lib/viewer";
 import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
-import { PriceChart } from "@/components/PriceChart";
+import { ProductChart } from "@/components/ProductChart";
 import { ProductImage } from "@/components/ProductImage";
 import { RescanButton } from "@/components/RescanButton";
 import { ResetHistoryButton } from "@/components/ResetHistoryButton";
@@ -183,7 +183,7 @@ export default async function ProductPage({ params }: Props) {
       <section className="detail-grid" data-reveal>
         <div className="panel">
           <h2>Price history</h2>
-          <PriceChart
+          <ProductChart
             samples={samples
               .filter(isObservedSample)
               .map((sample) => ({
