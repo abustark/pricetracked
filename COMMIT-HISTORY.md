@@ -17,7 +17,8 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **Changes**:
   - `LICENSE` (new): MIT, © 2026 Basith AbuSyed (abustark); `package.json` now declares version `2.2.1`, description, repository, homepage, license and `@playwright/test`.
   - `lib/rate-limit.ts` (new): zero-dependency in-memory fixed-window limiter keyed by caller IP (`x-forwarded-for` first hop, else `x-real-ip`), env-tunable via `RATE_LIMIT_MAX` (default 20, cap 1000) / `RATE_LIMIT_WINDOW_MS` (default 60s, 1s..1h), with `Retry-After` and `X-RateLimit-*` headers. Wired into `POST /api/products` and `POST /api/claim` (shared `track` bucket) and `POST /api/products/[id]/scan` (`rescan` bucket). Scope documented honestly: per-instance best-effort, not a distributed quota; the durable limits stay the MongoDB-enforced quota/cooldown.
-  - `app/products/[id]/page.tsx`: new request-cached `loadTrackedProduct()` shared by `generateMetadata` and the page. Invalid, signed-out or non-owned product ids now resolve before `loading.tsx` streams, so the route returns a real HTTP 404 instead of a 200 loading shell (soft-404 fix).
+  - `app/products/[id]/page.tsx`: new request-cached `loadTrackedProduct()` shared by `generateMetadata` and the page. Invalid, signed-out or non-owned product ids now resolve before streaming, so the route returns a real HTTP 404 instead of a 200 loading shell (soft-404 fix).
+  - `app/products/[id]/loading.tsx` removed: its segment Suspense boundary streamed a 200 shell before `notFound()` could set the status; without it the same cached lookup now returns 404 for bad/foreign ids.
   - **Tests** (new): `tests/rate-limit.test.ts` (10) — config defaults/clamps, client-IP extraction, window allow/block/reset, bucket/key isolation, 429 body + headers. `tests/claim-route.test.ts` updated for the request-aware POST and limiter reset.
   - `playwright.config.ts` + `tests/e2e/smoke.spec.ts` (new): 6 Chromium smoke tests — workspace render, theme persistence, `/how-it-works`, `/alerts` and `/settings`, legal pages, real 404 for a bad product id and unknown route. Optional `E2E_BASE_URL` runs them against production; `PLAYWRIGHT_CHANNEL=chrome` reuses a system browser locally.
   - `scripts/smoke.mjs` (new): zero-dependency live HTTP check (`bun run smoke`) for readiness, public pages, real 404s, recent-drops and — with `--track` — a full guest tracking round trip (track → stored observation → product page → cleanup delete).
@@ -26,14 +27,15 @@ This document tracks every commit following the `2.0.x` versioning schema:
   - `PROJECT-INFO.md`: reconciled to `2.2.1` — 21 suites / 194 tests, 81 commits, 18 lib modules, 29 components, MIT license, Playwright + smoke coverage, rate-limiting architecture and updated resume bullets/caveats.
   - `.env.example`: documented `MAX_PRODUCTS_PER_USER`, `SCAN_COOLDOWN_MS`, `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`.
   - `AGENTS.md`: rule 4 no longer requires mirroring commits onto an Arena branch (owner: stop Arena-branch work); push to `origin/main` only.
-- **Verification (this batch)**: `bun run test` **21 files / 194 tests passed**; `bun run typecheck` clean; `bun run lint` clean; `bun run build` succeeded; `bun run smoke -- --base https://pricetracked.vercel.app --track` verified a live guest scan, stored observation, product page and cleanup against production.
+- **Verification (this batch)**: `bun run test` **21 files / 194 tests passed**; `bun run typecheck` clean; `bun run lint` clean; `bun run build` succeeded; live smoke `bun run smoke -- --base https://pricetracked.vercel.app --track` passed a real guest scan (`amazon`, `INR 75900`), stored observed sample read-back, rendered product page and cleanup delete against production; production rate limiter returned 429 + `Retry-After` on the 21st write request. That smoke run's invalid-product check returned 200 on the deployed 2.2.0 build (the soft-404 fixed in the follow-up below).
 - **Intentionally not changed**: email/push alerts (still in-app only), PWA installability, synthetic history (never reintroduced), portfolio repo internals (kept the `price-trail` slug so the scheduled preview workflow keeps working).
 
-### 2.2.1 (follow-up) - drop Arena branch mirroring from agent rules
+### 2.2.1 (follow-up) - drop Arena branch mirroring; fix soft-404 and smoke selectors
 
 - **Date**: 2026-12-17
-- **Why**: owner instructed to stop Arena-branch work; already-pushed Arena branch left as-is, no revert.
-- **Changes**: `AGENTS.md` rule 4 now requires pushing only to `origin/main`.
+- **Why**: owner instructed to stop Arena-branch work; CI Playwright smoke surfaced ambiguous "How it works" links and the product page still streaming HTTP 200 because `loading.tsx` flushed headers before `notFound()`.
+- **Changes**: `AGENTS.md` rule 4 now requires pushing only to `origin/main`; removed `app/products/[id]/loading.tsx` so bad/cross-user product ids return a genuine 404; scoped Playwright nav assertions to the main navigation landmark and mentioned the removed loading file in `PROJECT-INFO.md`.
+- **Verification (follow-up)**: `bun run lint` clean, `bun run typecheck` clean, `bun run test` 21 files / 194 tests passed, `bun run build` compiled and generated all 14 static pages; CI Playwright + production 404 re-checked after deploy.
 
 ### 2.2.0 - phase 4: research console UI redesign (tokens, workspace, product, alerts, settings)
 

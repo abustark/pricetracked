@@ -6,9 +6,10 @@ test.describe("PriceTracked browser smoke", () => {
 
     await expect(page.getByRole("heading", { level: 1, name: "Price research workspace" })).toBeVisible();
     await expect(page.getByRole("navigation", { name: "Main navigation" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "Watchlist" }).first()).toBeVisible();
-    await expect(page.getByRole("link", { name: "Alerts" })).toBeVisible();
-    await expect(page.getByRole("link", { name: "How it works" })).toBeVisible();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "How it works" })).toBeVisible();
 
     const urlInput = page.getByLabel("Product link");
     await expect(urlInput).toBeVisible();
@@ -31,7 +32,8 @@ test.describe("PriceTracked browser smoke", () => {
 
   test("nav links reach the engineering, alerts and settings pages", async ({ page }) => {
     await page.goto("/");
-    await page.getByRole("link", { name: "How it works" }).click();
+    const nav = page.getByRole("navigation", { name: "Main navigation" });
+    await nav.getByRole("link", { name: "How it works" }).click();
     await expect(page).toHaveURL(/\/how-it-works$/);
     await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
 
