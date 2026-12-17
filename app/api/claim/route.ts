@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   claimGuestProducts,
   getViewer,
@@ -14,7 +15,10 @@ import {
  * present). Plain reads never mutate anything — `getViewer()` is read-only,
  * and this endpoint is the only place the claim executes.
  */
-export async function POST() {
+export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "track");
+  if (limited) return limited;
+
   const viewer = await getViewer();
   if (!viewer.signedIn || !viewer.userId) {
     return NextResponse.json({ status: "none", claimed: 0, merged: 0 }, { status: 401 });

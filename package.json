@@ -1,7 +1,14 @@
 {
   "name": "pricetracked",
-  "version": "0.1.0",
+  "version": "2.2.1",
   "private": true,
+  "description": "PriceTracked — ecommerce price tracker with multi-store adapters, genuine observed price history, in-app target alerts and daily Vercel Cron rescans.",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abustark/pricetracked.git"
+  },
+  "homepage": "https://pricetracked.vercel.app/",
   "scripts": {
     "dev": "next dev --turbopack -p 3010",
     "build": "next build",
@@ -9,7 +16,9 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "smoke": "bun scripts/smoke.mjs"
   },
   "dependencies": {
     "google-auth-library": "^11.1.0",
@@ -22,6 +31,7 @@
   },
   "devDependencies": {
     "@next/eslint-plugin-next": "^15.5.18",
+    "@playwright/test": "^1.66.0",
     "@types/node": "^22.15.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",

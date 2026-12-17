@@ -7,8 +7,27 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.1`** (current head is `2.2.0` — see below)
+> - **`main` → `2.2.2`** (current head is `2.2.1` — see below)
 
+
+### 2.2.1 - portfolio readiness: MIT license, rate limiting, real 404s, smoke tests
+
+- **Date**: 2026-12-17
+- **Why**: owner asked for a resume/portfolio completeness audit, then "fix all of it and make sure the site is working properly to track the prices" — close the presentation gaps (license, README visuals/badges, package metadata, stale project facts) and the code gaps found in the audit (no write-endpoint rate limiting, streamed soft-404 product pages, no browser/live smoke coverage), then verify live tracking end to end.
+- **Changes**:
+  - `LICENSE` (new): MIT, © 2026 Basith AbuSyed (abustark); `package.json` now declares version `2.2.1`, description, repository, homepage, license and `@playwright/test`.
+  - `lib/rate-limit.ts` (new): zero-dependency in-memory fixed-window limiter keyed by caller IP (`x-forwarded-for` first hop, else `x-real-ip`), env-tunable via `RATE_LIMIT_MAX` (default 20, cap 1000) / `RATE_LIMIT_WINDOW_MS` (default 60s, 1s..1h), with `Retry-After` and `X-RateLimit-*` headers. Wired into `POST /api/products` and `POST /api/claim` (shared `track` bucket) and `POST /api/products/[id]/scan` (`rescan` bucket). Scope documented honestly: per-instance best-effort, not a distributed quota; the durable limits stay the MongoDB-enforced quota/cooldown.
+  - `app/products/[id]/page.tsx`: new request-cached `loadTrackedProduct()` shared by `generateMetadata` and the page. Invalid, signed-out or non-owned product ids now resolve before `loading.tsx` streams, so the route returns a real HTTP 404 instead of a 200 loading shell (soft-404 fix).
+  - **Tests** (new): `tests/rate-limit.test.ts` (10) — config defaults/clamps, client-IP extraction, window allow/block/reset, bucket/key isolation, 429 body + headers. `tests/claim-route.test.ts` updated for the request-aware POST and limiter reset.
+  - `playwright.config.ts` + `tests/e2e/smoke.spec.ts` (new): 6 Chromium smoke tests — workspace render, theme persistence, `/how-it-works`, `/alerts` and `/settings`, legal pages, real 404 for a bad product id and unknown route. Optional `E2E_BASE_URL` runs them against production; `PLAYWRIGHT_CHANNEL=chrome` reuses a system browser locally.
+  - `scripts/smoke.mjs` (new): zero-dependency live HTTP check (`bun run smoke`) for readiness, public pages, real 404s, recent-drops and — with `--track` — a full guest tracking round trip (track → stored observation → product page → cleanup delete).
+  - `.github/workflows/ci.yml`: after build, installs Playwright Chromium and runs `bun run test:e2e`.
+  - `README.md`: CI/live/Next.js/license badges, home workspace screenshot (`docs/home.png`), stack + architecture (mermaid) refresh, testing section (21 suites/194 tests, Playwright, smoke script), new Rate Limiting section, license section, env var list completed.
+  - `PROJECT-INFO.md`: reconciled to `2.2.1` — 21 suites / 194 tests, 81 commits, 18 lib modules, 29 components, MIT license, Playwright + smoke coverage, rate-limiting architecture and updated resume bullets/caveats.
+  - `.env.example`: documented `MAX_PRODUCTS_PER_USER`, `SCAN_COOLDOWN_MS`, `RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`.
+  - `AGENTS.md`: rule 4 now points at the active `arena/a1d6e534-pricetracked` branch instead of the stale `arena/01a030cf-pricetracked`.
+- **Verification (this batch)**: `bun run test` **21 files / 194 tests passed**; `bun run typecheck` clean; `bun run lint` clean; `bun run build` succeeded; `bun run smoke -- --base https://pricetracked.vercel.app --track` verified a live guest scan, stored observation, product page and cleanup against production.
+- **Intentionally not changed**: email/push alerts (still in-app only), PWA installability, synthetic history (never reintroduced), portfolio repo internals (kept the `price-trail` slug so the scheduled preview workflow keeps working).
 
 ### 2.2.0 - phase 4: research console UI redesign (tokens, workspace, product, alerts, settings)
 

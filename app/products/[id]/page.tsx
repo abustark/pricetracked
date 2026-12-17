@@ -1,4 +1,6 @@
+import { cache } from "react";
 import Link from "next/link";
+import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { notFound } from "next/navigation";
 import { calculatePriceStats, isObservedSample } from "@/lib/analytics";
@@ -26,19 +28,57 @@ type Props = {
   params: Promise<{ id: string }>;
 };
 
-export default async function ProductPage({ params }: Props) {
-  const { id } = await params;
-  if (!ObjectId.isValid(id)) notFound();
+type LoadedProduct = {
+  product: ProductDocument;
+  viewer: Awaited<ReturnType<typeof getViewer>>;
+};
+
+/**
+ * Shared, request-scoped product lookup for both `generateMetadata` and the
+ * page render. Resolving the id/viewer before streaming is what lets a bad,
+ * signed-out or non-owned product id return a real HTTP 404 instead of a
+ * streamed 200 with a not-found body (Next would otherwise flush headers
+ * once `loading.tsx` starts streaming).
+ */
+const loadTrackedProduct = cache(async (id: string): Promise<LoadedProduct | null> => {
+  if (!ObjectId.isValid(id)) return null;
   const viewer = await getViewer();
-  if (!viewer.userId) notFound();
+  if (!viewer.userId) return null;
 
   const db = await getDb();
-  const productId = new ObjectId(id);
   const product = await db.collection<ProductDocument>("products").findOne({
-    _id: productId,
+    _id: new ObjectId(id),
     userId: viewer.userId
   });
-  if (!product) notFound();
+  if (!product) return null;
+
+  return { product, viewer };
+});
+
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
+  const { id } = await params;
+  const loaded = await loadTrackedProduct(id);
+  if (!loaded) notFound();
+
+  const { product } = loaded;
+  const title = `${product.title} - PriceTracked`;
+  const description = `Observed price history for ${product.title}: current price, lowest and highest tracked prices, and buy advice.`;
+
+  return {
+    title,
+    description,
+    openGraph: { title, description, siteName: "PriceTracked", type: "website" },
+    twitter: { card: "summary_large_image", title, description }
+  };
+}
+
+export default async function ProductPage({ params }: Props) {
+  const { id } = await params;
+  const loaded = await loadTrackedProduct(id);
+  if (!loaded) notFound();
+
+  const { product, viewer } = loaded;
+  const productId = product._id!;
 
   const [samples, fullRange] = await Promise.all([
     getLatestSamples(productId),

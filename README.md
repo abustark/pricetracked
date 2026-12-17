@@ -1,11 +1,18 @@
 # PriceTracked
 
+[![CI](https://github.com/abustark/pricetracked/actions/workflows/ci.yml/badge.svg)](https://github.com/abustark/pricetracked/actions/workflows/ci.yml)
+[![Live demo](https://img.shields.io/badge/live-pricetracked.vercel.app-000000?logo=vercel&logoColor=white)](https://pricetracked.vercel.app/)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)](https://nextjs.org/)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > 📄 **[`PROJECT-INFO.md`](PROJECT-INFO.md)** — machine-readable project facts (stack + exact versions, architecture, metrics, keyword tags) designed so an AI can generate resume entries and portfolio project summaries from it alone.
 
-> **Live demo:** https://pricetracked.vercel.app/
+> **Live demo:** https://pricetracked.vercel.app/  
 > **Repo:** https://github.com/abustark/pricetracked
 
-PriceTracked is a Vercel-ready ecommerce price tracker with a fast, focused watchlist UI. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web.
+![PriceTracked home workspace](docs/home.png)
+
+PriceTracked is a Vercel-ready ecommerce price tracker with a fast, research-console UI. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts and a full price-history workspace.
 
 Paste one product URL to record price snapshots over time and report:
 
@@ -20,12 +27,31 @@ The generic adapter first looks for schema.org Product/Offer JSON-LD, then Open 
 
 ## Tech Stack
 
-- Next.js App Router
-- React 19 + TypeScript
-- MongoDB Atlas (raw driver)
-- Auth.js / NextAuth (Google)
-- Vercel Functions + Vercel Cron Jobs
-- Vitest unit tests + GitHub Actions CI
+- Next.js 15 App Router + React 19 + TypeScript (strict)
+- MongoDB Atlas (raw `mongodb` driver, no ORM)
+- Auth.js / NextAuth (Google OAuth + server-bound popup PKCE flow)
+- Vercel Functions + daily Vercel Cron (`0 0 * * *`, Hobby-safe)
+- Hand-rolled SVG chart and custom CSS design system (no UI/chart libraries)
+- Vitest unit tests + Playwright browser smoke tests + GitHub Actions CI
+
+## Architecture
+
+```mermaid
+flowchart LR
+  user[Browser] --> app[Next.js 15 App Router]
+  app --> rsc[Server components + API routes]
+  rsc --> mongo[(MongoDB Atlas<br/>products · price_samples · alert_events)]
+  rsc --> scanner[lib/scanner.ts]
+  scanner --> stores[Amazon.in · Flipkart · Myntra · AJIO<br/>+ generic JSON-LD / OG / data-* adapter]
+  scanner -. optional .-> proxy[SCRAPER_PROXY_* render provider]
+  cron[Vercel Cron 0 0 * * *] --> cronRoute[GET /api/cron/scan]
+  cronRoute --> scanner
+  cronRoute --> mongo
+```
+
+- **Scanner isolation:** `lib/scanner.ts` handles fetching, redirect/DNS/SSRF validation, identity-bound HTML parsing and availability extraction. `lib/analytics.ts`, `lib/history.ts` and `lib/chart-scale.ts` turn stored observations into stats, buy advice and the timestamp-scaled chart axis without knowing how prices were fetched.
+- **Single scan policy:** every trigger (track, manual rescan, cron) flows through the same atomic claim → scan → release path, with a 5-minute stale-lock TTL, per-user product quota and manual-rescan cooldown.
+- **Genuine history only:** charts and advice use `direct`/`proxy` observations only — no synthetic rows.
 
 ## Local Setup
 
@@ -47,7 +73,7 @@ GOOGLE_CLIENT_ID=your-google-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
 
-Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000) and the `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes).
+Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s) and the `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes).
 
 Open `http://localhost:3010`, paste a product URL, and the app will scan and save the first price sample. Signed-out visitors keep a private watchlist in their browser; sign in with Google before tracking if you need access across devices.
 
@@ -56,13 +82,28 @@ Open `http://localhost:3010`, paste a product URL, and the app will scan and sav
 Unit tests use **Vitest** (`vitest.config.mts`) and never touch the network, DNS or MongoDB — `fetch`, `node:dns/promises` and the database are mocked, and only fixture HTML is parsed.
 
 ```bash
-bun run test          # single run
+bun run test          # single run (21 suites / 194 unit tests)
 bun run test:watch
 ```
 
-Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, route ownership and error sanitisation.
+Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
-CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, lint, typecheck, tests and a production build on every push and pull request. The workflow uses placeholder env values only; no test connects to a real database or store.
+**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — workspace render, theme persistence, navigation, alerts/settings empty states, legal pages and real HTTP 404s for bad product ids and unknown routes.
+
+```bash
+bunx playwright install chromium   # once locally (CI installs Chromium too)
+bun run test:e2e                   # local dev server on :3010
+E2E_BASE_URL=https://pricetracked.vercel.app bun run test:e2e   # against production
+```
+
+**Live HTTP smoke check:** `scripts/smoke.mjs` is a zero-dependency check for any running deployment — readiness, public pages, real 404s, the recent-drops feed and (with `--track`) a full guest tracking round trip: live scan → stored observation → product page → cleanup delete.
+
+```bash
+bun run smoke                                                            # local :3010
+bun run smoke -- --base https://pricetracked.vercel.app --track          # production tracking check
+```
+
+CI (`.github/workflows/ci.yml`) runs `bun install --frozen-lockfile`, lint, typecheck, unit tests, a production build, then Playwright browser smoke tests on every push and pull request. The workflow uses placeholder env values only; no test connects to a real database or store.
 
 ## Google Sign In
 
@@ -111,6 +152,16 @@ Vercel Cron sends an HTTP `GET` request to the configured path in production. Th
 **Cron run safety:** each cron run scans at most `CRON_SCAN_LIMIT` products (default 10, max 50) sequentially within a ~45s wall-clock budget (`CRON_TIME_BUDGET_MS`). Before any fetch, a product is claimed with an atomic `scanLockUntil` lock (5-minute TTL, stale locks self-expire) via `claimProductScan()` — overlapping cron runs and manual rescans cannot double-scan the same product. Failed scans preserve the last valid price, record `lastError`/`lastAttemptAt`, and retry at the next scheduled run; the product page shows the last successful scan separately from the last failed attempt.
 
 **Scan quotas and cooldowns:** every scan trigger (track-create, manual rescan, cron) flows through the same claim → scan → release policy (`requestProductScan()` / `scanClaimed()`). Watchlist creation is bounded by `MAX_PRODUCTS_PER_USER` (default 20, cap 100) per viewer — which also bounds guest creation — and manual rescans of the same product respect a cooldown (`SCAN_COOLDOWN_MS`, default 10 minutes, 0 disables) enforced before the scan lock is claimed.
+
+## Rate Limiting
+
+Public write endpoints are guarded by a lightweight, zero-dependency fixed-window limiter (`lib/rate-limit.ts`), keyed by caller IP (`x-forwarded-for` first hop, then `x-real-ip`):
+
+- `POST /api/products` and `POST /api/claim` share the `track` bucket;
+- `POST /api/products/[id]/scan` uses the `rescan` bucket;
+- over the limit returns `429 { error }` with `Retry-After`, `X-RateLimit-Limit`, `X-RateLimit-Remaining` and `X-RateLimit-Reset` headers.
+
+Defaults are **20 requests per 60 seconds per IP** (`RATE_LIMIT_MAX`, `RATE_LIMIT_WINDOW_MS`). The limiter is intentionally honest about scope: counters live in memory per serverless instance, so it is best-effort abuse protection on a warm instance, not a distributed quota — the per-viewer product quota (`MAX_PRODUCTS_PER_USER`) and rescan cooldown (`SCAN_COOLDOWN_MS`) are the durable limits stored in MongoDB.
 
 ## Observability
 
@@ -257,6 +308,8 @@ GET /api/cron/scan
 
 For manual cron calls outside Vercel Cron, pass `?token=<CRON_SECRET>` or the `x-cron-secret` header.
 
+Write endpoints (`POST /api/products`, `POST /api/products/:id/scan`, `POST /api/claim`) are rate limited per IP (default 20 requests / 60s) and answer `429` with `Retry-After` when exceeded — see [Rate Limiting](#rate-limiting).
+
 Readiness check:
 
 ```http
@@ -300,3 +353,7 @@ DELETE /api/alerts?id=<alertId>    # dismiss one alert
 ## Legal and Operational Notes
 
 Check each store's terms and applicable law before running a public tracker at scale. Use reasonable scan intervals, do not bypass access controls, and prefer official/affiliate/product APIs when available.
+
+## License
+
+[MIT](LICENSE) © 2026 Basith AbuSyed (abustark).

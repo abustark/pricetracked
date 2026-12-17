@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureIndexes, getDb } from "@/lib/db";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { getMaxProductsPerUser } from "@/lib/schedule";
 import { requestProductScan } from "@/lib/scanner";
 import { getOrCreateViewer, getViewer, setGuestCookie } from "@/lib/viewer";
@@ -45,6 +46,9 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = enforceRateLimit(request, "track");
+  if (limited) return limited;
+
   try {
     const viewer = await getOrCreateViewer();
     const body = TrackSchema.parse(await request.json());

@@ -20,10 +20,15 @@ vi.mock("@/lib/viewer", async (importOriginal) => {
 });
 
 import { POST } from "@/app/api/claim/route";
+import { resetRateLimits } from "@/lib/rate-limit";
 import { CLAIM_STATUS_COOKIE } from "@/lib/viewer";
 
 const GUEST_ID = "3f9c1a2b-1234-4abc-9def-0123456789ab";
 const ACCOUNT_ID = "108231234567890123456";
+
+function claimRequest() {
+  return new Request("http://localhost:3010/api/claim", { method: "POST" });
+}
 
 function viewer(overrides: Partial<Record<string, unknown>> = {}) {
   return {
@@ -38,6 +43,7 @@ function viewer(overrides: Partial<Record<string, unknown>> = {}) {
 }
 
 beforeEach(() => {
+  resetRateLimits();
   getViewerMock.mockReset();
   claimGuestProductsMock.mockReset();
 });
@@ -46,7 +52,7 @@ describe("POST /api/claim", () => {
   it("returns 401 for a signed-out viewer without claiming", async () => {
     getViewerMock.mockResolvedValue(viewer({ signedIn: false, userId: undefined }));
 
-    const response = await POST();
+    const response = await POST(claimRequest());
 
     expect(response.status).toBe(401);
     expect(claimGuestProductsMock).not.toHaveBeenCalled();
@@ -55,7 +61,7 @@ describe("POST /api/claim", () => {
   it("does nothing when there is no guest watchlist to claim", async () => {
     getViewerMock.mockResolvedValue(viewer({ guestId: undefined }));
 
-    const response = await POST();
+    const response = await POST(claimRequest());
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -68,7 +74,7 @@ describe("POST /api/claim", () => {
     getViewerMock.mockResolvedValue(viewer());
     claimGuestProductsMock.mockResolvedValue({ status: "saved", claimed: 2, merged: 1 });
 
-    const response = await POST();
+    const response = await POST(claimRequest());
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -86,7 +92,7 @@ describe("POST /api/claim", () => {
       error: "failed to connect to MONGODB cluster"
     });
 
-    const response = await POST();
+    const response = await POST(claimRequest());
     const body = await response.json();
 
     expect(response.status).toBe(200);

@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { getDb } from "@/lib/db";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import { enforceRateLimit } from "@/lib/rate-limit";
 import { claimProductScan, scanClaimed, scanCooldownRemainingMs } from "@/lib/scanner";
 import { getViewer } from "@/lib/viewer";
 import type { ProductDocument } from "@/lib/types";
@@ -10,7 +11,10 @@ type Params = {
   params: Promise<{ id: string }>;
 };
 
-export async function POST(_request: Request, { params }: Params) {
+export async function POST(request: Request, { params }: Params) {
+  const limited = enforceRateLimit(request, "rescan");
+  if (limited) return limited;
+
   const { id } = await params;
   if (!ObjectId.isValid(id)) {
     return NextResponse.json({ error: "Invalid product id." }, { status: 400 });
