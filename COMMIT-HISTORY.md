@@ -7,8 +7,18 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.5`** (current head is `2.2.4` — see below)
+> - **`main` → `2.2.6`** (current head is `2.2.5` — see below)
 
+
+### 2.2.5 - scraper proxy fallback chain
+
+- **Date**: 2026-12-19
+- **Why**: owner asked whether scans are certain to keep working now that ScraperAPI is configured, and whether another free provider API can be added as a fallback.
+- **Changes**:
+  - `lib/scanner.ts`: `getProxyConfigs()` builds an ordered provider chain from the primary `SCRAPER_PROXY_*` settings plus up to five fallbacks via `SCRAPER_PROXY_FALLBACK_<n>_*` (`ENDPOINT`, `TOKEN`, `URL_PARAM`, `TOKEN_PARAM`, `AUTH_HEADER`). Fallbacks inherit unset `URL_PARAM`/`TOKEN_PARAM`/`AUTH_HEADER` values from the primary, then the existing defaults (`url`/`token`). Malformed or non-http(s) endpoints are skipped. `fetchProductSnapshot()` tries the direct fetch first, then each provider in order; a provider that errors, is blocked/quota-limited, or returns no readable price falls through to the next one. The proxy fetch now receives its provider config explicitly instead of re-reading env, so per-provider URL params/tokens/headers are isolated.
+  - `tests/scanner-fetch.test.ts`: added 2 tests — primary provider 403 falls through to fallback (with distinct token params asserted on each request), and all configured providers failing produces the honest proxy error after trying each (21 suites / 204 tests).
+  - `README.md`, `.env.example`, `PROJECT-INFO.md`: documented the fallback chain (`SCRAPER_PROXY_FALLBACK_<n>_*`), included ScrapingBee/Scrapingdog examples, and noted that production currently uses ScraperAPI as the primary provider.
+- **Verification**: local gates not run this turn per repo rule 2 — push triggers CI (`lint`, `typecheck`, `test`, `build`, Playwright smoke). Prior configuration turn verified production end-to-end after adding ScraperAPI env vars (`SCRAPER_PROXY_ENDPOINT=https://api.scraperapi.com/?country_code=in`, `SCRAPER_PROXY_TOKEN`, `SCRAPER_PROXY_URL_PARAM=url`, `SCRAPER_PROXY_TOKEN_PARAM=api_key`) to Vercel `price-trail` and redeploying: `POST /api/products` returned 200 with real prices for Amazon India (iPhone 16), Flipkart (Galaxy S25 FE, ₹64,999), Flipkart share-sheet text, Myntra (Adidas Advantage 2.0) and AJIO (Men's Linen Blend Pants, ₹1,600).
 
 ### 2.2.4 - fix mobile share-link tracking and honest cloud-block errors
 

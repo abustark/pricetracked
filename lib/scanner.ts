@@ -22,6 +22,7 @@ const FETCH_TIMEOUT_MS = 18000;
 const MAX_ATTEMPTS = 3;
 const MAX_REDIRECT_HOPS = 5;
 const MAX_RESPONSE_BYTES = 2_000_000;
+const MAX_PROXY_FALLBACKS = 5;
 
 type ParsedProduct = {
   title: string;
@@ -47,7 +48,8 @@ type ProxyConfig = {
 export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
   const { store } = assertAllowedProductUrl(url);
   const canonicalUrl = canonicalizeStoreUrl(url, store);
-  const proxyConfigured = Boolean(process.env.SCRAPER_PROXY_ENDPOINT);
+  const proxyConfigs = getProxyConfigs();
+  const proxyConfigured = proxyConfigs.length > 0;
   let directError: unknown;
 
   try {
@@ -68,9 +70,12 @@ export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
     directError = error;
   }
 
-  if (proxyConfigured) {
+  // Try each configured scraper provider in order. A failed primary (expired
+  // quota, provider outage, blocked render) falls through to the next one
+  // instead of failing the whole scan.
+  for (const proxyConfig of proxyConfigs) {
     try {
-      const proxy = await fetchHtml(canonicalUrl, store, "proxy");
+      const proxy = await fetchHtml(canonicalUrl, store, "proxy", proxyConfig);
       const proxyParsed = parseProductHtml(proxy.html, store, { requestedUrl: canonicalUrl });
       if (proxyParsed.price) {
         return {
@@ -83,6 +88,7 @@ export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
         };
       }
     } catch {
+      // Provider failed or returned no readable price — try the next provider.
     }
   }
 
@@ -420,10 +426,13 @@ export async function scanDueProducts(limit?: number): Promise<DueScanOutcome[]>
 async function fetchHtml(
   url: string,
   store: StoreKey,
-  mode: "direct" | "proxy"
+  mode: "direct" | "proxy",
+  proxyConfig?: ProxyConfig
 ): Promise<{ html: string; source: "direct" | "proxy"; attempts: number }> {
-  const proxyConfig = getProxyConfig();
-  const baseTarget = mode === "proxy" ? buildProxyUrl(url, proxyConfig) : url;
+  if (mode === "proxy" && !proxyConfig) {
+    throw new Error("No scraper proxy is configured.");
+  }
+  const baseTarget = mode === "proxy" ? buildProxyUrl(url, proxyConfig!) : url;
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt += 1) {
@@ -437,7 +446,7 @@ async function fetchHtml(
         if (mode === "direct") {
           await assertSafeFetchTarget(target);
         } else {
-          assertProxyTarget(target, proxyConfig);
+          assertProxyTarget(target, proxyConfig!);
         }
 
         const response = await fetchWithTimeout(target, {
@@ -446,7 +455,7 @@ async function fetchHtml(
           redirect: "manual",
           headers: {
             ...buildBrowserHeaders(store, mode === "direct" ? target : url),
-            ...buildProxyHeaders(proxyConfig)
+            ...buildProxyHeaders(proxyConfig!)
           },
           cache: "no-store"
         });
@@ -485,14 +494,47 @@ async function fetchHtml(
   throw lastError instanceof Error ? lastError : new Error("Product page fetch failed.");
 }
 
-function getProxyConfig(): ProxyConfig {
+function readProxyConfig(prefix: string, isPrimary: boolean): ProxyConfig | null {
+  const endpoint = (process.env[`${prefix}ENDPOINT`] || "").trim();
+  if (!endpoint) return null;
+
+  // Ignore misconfigured endpoints here so the scanner can move on to the
+  // next configured provider instead of routing through a non-web URL.
+  try {
+    const parsed = new URL(endpoint);
+    if (!["https:", "http:"].includes(parsed.protocol)) return null;
+    if (parsed.username || parsed.password) return null;
+  } catch {
+    return null;
+  }
+
+  const read = (suffix: string) => (process.env[`${prefix}${suffix}`] || "").trim();
+  // Per-provider params win; otherwise reuse the generic primary settings
+  // for fallbacks so a chain of same-style providers only needs endpoints+tokens.
+  const generic = (suffix: string) => (isPrimary ? "" : (process.env[`SCRAPER_PROXY_${suffix}`] || "").trim());
+
   return {
-    endpoint: process.env.SCRAPER_PROXY_ENDPOINT,
-    token: process.env.SCRAPER_PROXY_TOKEN,
-    urlParam: process.env.SCRAPER_PROXY_URL_PARAM || "url",
-    tokenParam: process.env.SCRAPER_PROXY_TOKEN_PARAM || "token",
-    authHeader: process.env.SCRAPER_PROXY_AUTH_HEADER
+    endpoint,
+    token: read("TOKEN") || undefined,
+    urlParam: read("URL_PARAM") || generic("URL_PARAM") || "url",
+    tokenParam: read("TOKEN_PARAM") || generic("TOKEN_PARAM") || "token",
+    authHeader: read("AUTH_HEADER") || generic("AUTH_HEADER") || undefined
   };
+}
+
+/** Ordered scraper-provider chain: primary `SCRAPER_PROXY_*` first, then any
+ * `SCRAPER_PROXY_FALLBACK_<n>_*` providers (n = 1..MAX_PROXY_FALLBACKS). */
+function getProxyConfigs(): ProxyConfig[] {
+  const configs: ProxyConfig[] = [];
+  const primary = readProxyConfig("SCRAPER_PROXY_", true);
+  if (primary) configs.push(primary);
+
+  for (let index = 1; index <= MAX_PROXY_FALLBACKS; index += 1) {
+    const fallback = readProxyConfig(`SCRAPER_PROXY_FALLBACK_${index}_`, false);
+    if (fallback) configs.push(fallback);
+  }
+
+  return configs;
 }
 
 function buildProxyUrl(url: string, config: ProxyConfig): string {

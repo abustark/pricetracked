@@ -247,6 +247,25 @@ SCRAPER_PROXY_AUTH_HEADER=x-api-key
 SCRAPER_PROXY_TOKEN=your-api-key
 ```
 
+### Proxy fallback chain
+
+You can add up to five fallback providers with `SCRAPER_PROXY_FALLBACK_<n>_*` (`n` = 1..5). The scanner tries them in order whenever the direct fetch fails to return a readable price and the previous provider fails (error, quota/HTTP 403/429, blocked render, or no readable price):
+
+```bash
+# Fallback 1 — example: ScrapingBee
+SCRAPER_PROXY_FALLBACK_1_ENDPOINT=https://app.scrapingbee.com/api/v1/?render_js=true
+SCRAPER_PROXY_FALLBACK_1_TOKEN=your-scrapingbee-key
+SCRAPER_PROXY_FALLBACK_1_URL_PARAM=url
+SCRAPER_PROXY_FALLBACK_1_TOKEN_PARAM=api_key
+
+# Fallback 2 — example: Scrapingdog
+SCRAPER_PROXY_FALLBACK_2_ENDPOINT=https://api.scrapingdog.com/scrape?dynamic=false
+SCRAPER_PROXY_FALLBACK_2_TOKEN=your-scrapingdog-key
+SCRAPER_PROXY_FALLBACK_2_TOKEN_PARAM=api_key
+```
+
+Each fallback accepts `ENDPOINT`, `TOKEN`, `URL_PARAM`, `TOKEN_PARAM` and `AUTH_HEADER`; any of `URL_PARAM` / `TOKEN_PARAM` / `AUTH_HEADER` you leave unset inherits the primary `SCRAPER_PROXY_*` value, then the defaults `url` / `token`. Provider-specific options (render flags, country, etc.) go in the endpoint query string, e.g. `https://api.scraperapi.com/?country_code=in`. A failing provider fails over immediately; a provider returning a valid, readable price wins and is recorded as a genuine `proxy` observation.
+
 ## API
 
 Track a product:

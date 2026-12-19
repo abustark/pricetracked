@@ -199,4 +199,52 @@ describe("fetchProductSnapshot", () => {
     expect(result.price).toBe(12999);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
+
+  it("falls back to the next proxy provider when the primary fails", async () => {
+    vi.stubEnv("SCRAPER_PROXY_ENDPOINT", "https://proxy-one.test/scrape");
+    vi.stubEnv("SCRAPER_PROXY_TOKEN", "primary-key");
+    vi.stubEnv("SCRAPER_PROXY_TOKEN_PARAM", "api_key");
+    vi.stubEnv("SCRAPER_PROXY_FALLBACK_1_ENDPOINT", "https://proxy-two.test/scrape");
+    vi.stubEnv("SCRAPER_PROXY_FALLBACK_1_TOKEN", "secondary-key");
+    vi.stubEnv("SCRAPER_PROXY_FALLBACK_1_TOKEN_PARAM", "apikey");
+
+    fetchMock.mockImplementation(async (input: string) => {
+      const target = String(input);
+      if (target.includes("proxy-one.test")) {
+        return new Response("forbidden", { status: 403 });
+      }
+      if (target.includes("proxy-two.test")) {
+        return htmlResponse(JSON_LD_PRODUCT_HTML);
+      }
+      return htmlResponse(NO_PRICE_HTML);
+    });
+
+    const result = await fetchProductSnapshot(PRODUCT_URL);
+
+    expect(result.source).toBe("proxy");
+    expect(result.price).toBe(12999);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+
+    const primaryUrl = String(fetchMock.mock.calls[1][0]);
+    const fallbackUrl = String(fetchMock.mock.calls[2][0]);
+    expect(primaryUrl).toContain("api_key=primary-key");
+    expect(fallbackUrl).toContain("apikey=secondary-key");
+    expect(fallbackUrl).toContain("url=");
+  });
+
+  it("tries every configured proxy before reporting failure", async () => {
+    vi.stubEnv("SCRAPER_PROXY_ENDPOINT", "https://proxy-one.test/scrape");
+    vi.stubEnv("SCRAPER_PROXY_FALLBACK_1_ENDPOINT", "https://proxy-two.test/scrape");
+
+    fetchMock.mockImplementation(async (input: string) => {
+      const target = String(input);
+      if (target.includes("proxy-one.test") || target.includes("proxy-two.test")) {
+        return new Response("forbidden", { status: 403 });
+      }
+      return htmlResponse(NO_PRICE_HTML);
+    });
+
+    await expect(fetchProductSnapshot(PRODUCT_URL)).rejects.toThrow(/could not read this product price/i);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
 });
