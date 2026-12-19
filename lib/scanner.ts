@@ -618,8 +618,8 @@ async function readBodyWithCap(response: Response, cap: number): Promise<string>
   return output + decoder.decode();
 }
 
-function buildProxyHeaders(config: ProxyConfig): Record<string, string> {
-  if (!config.token || !config.authHeader) return {};
+function buildProxyHeaders(config?: ProxyConfig): Record<string, string> {
+  if (!config || !config.token || !config.authHeader) return {};
   return { [config.authHeader]: config.token };
 }
 
