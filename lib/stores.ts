@@ -8,10 +8,45 @@ const STORE_HOSTS: Record<Exclude<StoreKey, "other">, string[]> = {
 };
 
 const SHORT_LINK_HOSTS: Partial<Record<Exclude<StoreKey, "other">, string[]>> = {
-  amazon: ["amzn.in", "amzn.to", "a.co"],
-  flipkart: ["fkrt.it", "dl.flipkart.com", "dl.dl.flipkart.com"],
-  ajio: ["ajiio.in"]
+  amazon: ["amzn.in", "amzn.to", "a.co", "amzn.eu", "amzn.asia", "amazon.onelink.me", "amazon.app.link"],
+  flipkart: ["fkrt.it", "fkrt.co", "dl.flipkart.com", "dl.dl.flipkart.com", "flipkart.onelink.me", "flipkart.app.link"],
+  myntra: ["myntr.it", "myntra.onelink.me", "myntra.app.link"],
+  ajio: ["ajiio.in", "ajioapps.onelink.me", "ajio.onelink.me", "ajio.app.link"]
 };
+
+/** Brand-agnostic app-link / link-shortener hosts. Any subdomain is followed
+ * (the destination host decides the store). */
+const GENERIC_SHORT_LINK_HOSTS = [
+  "onelink.me",
+  "app.link",
+  "bit.ly",
+  "tinyurl.com",
+  "t.co",
+  "goo.gl",
+  "rb.gy",
+  "cutt.ly",
+  "shorturl.at",
+  "tiny.cc",
+  "s.id",
+  "is.gd",
+  "v.gd",
+  "lnk.to"
+];
+
+const MAX_SHORT_LINK_HOPS = 5;
+const SHORT_LINK_BODY_CAP = 64_000;
+const STORE_DOMAINS = ["amazon\\.in", "flipkart\\.com", "myntra\\.com", "ajio\\.com"];
+
+const EMBEDDED_URL_PATTERNS: RegExp[] = [
+  /<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*?url=([^"'>\s]+)/i,
+  /<meta[^>]+content\s*=\s*["'][^"']*?url=([^"'>\s]+)[^>]*http-equiv\s*=\s*["']?refresh/i,
+  /<link[^>]+rel\s*=\s*["'][^"']*canonical[^"']*["'][^>]*href\s*=\s*["']([^"']+)["']/i,
+  /<meta[^>]+property\s*=\s*["']og:url["'][^>]*content\s*=\s*["']([^"']+)["']/i,
+  /<meta[^>]+content\s*=\s*["']([^"']+)["'][^>]*property\s*=\s*["']og:url["']/i,
+  /(?:window\.)?location(?:\.href|\.replace|\.assign)?\s*(?:=|\()\s*["']([^"']+)["']/i,
+  /"deep_link_value"\s*:\s*"([^"]+)"/i,
+  /"url"\s*:\s*"(https?:[^"]+)"/i
+];
 
 const KEEP_PARAMS = new Set([
   "affExtParam1",
@@ -28,6 +63,60 @@ const KEEP_PARAMS = new Set([
   "variant"
 ].map((key) => key.toLowerCase()));
 
+function hostMatches(hostname: string, suffix: string): boolean {
+  return hostname === suffix || hostname.endsWith(`.${suffix}`);
+}
+
+function isShortLinkHostname(hostname: string): boolean {
+  const normalized = normalizeHostname(hostname);
+  const known = Object.values(SHORT_LINK_HOSTS).some((hosts) =>
+    hosts?.some((host) => hostMatches(normalized, host))
+  );
+  return known || GENERIC_SHORT_LINK_HOSTS.some((host) => hostMatches(normalized, host));
+}
+
+/** True when the URL host is an app-link or link-shortener host that must be
+ * followed before scanning. */
+export function isShortLinkHost(input: string): boolean {
+  try {
+    return isShortLinkHostname(normalizeHostname(new URL(input).hostname));
+  } catch {
+    return false;
+  }
+}
+
+export function extractProductUrl(input: unknown): string | null {
+  if (typeof input !== "string") return null;
+  const cleaned = input.replace(/[\u200B-\u200D\uFEFF\u2060]/g, "").trim();
+  if (!cleaned) return null;
+
+  const schemeMatch = cleaned.match(/https?:\/\/[^\s<>"'`]+/i);
+  if (schemeMatch) {
+    return cleanExtractedUrl(schemeMatch[0]);
+  }
+
+  // Mobile share sheets often drop the scheme (e.g. "www.flipkart.com/.../p/itm...").
+  const bareMatch = cleaned.match(
+    /(?:^|\s)((?:www\.|m\.|dl\.)?(?:amazon\.in|flipkart\.com|myntra\.com|ajio\.com|amzn\.in|amzn\.to|fkrt\.it|myntr\.it|ajiio\.in|([a-z0-9-]+\.)?onelink\.me|([a-z0-9-]+\.)?app\.link)\/[^\s<>"'`]+)/i
+  );
+  if (bareMatch) {
+    return cleanExtractedUrl(`https://${bareMatch[1]}`);
+  }
+
+  return null;
+}
+
+function cleanExtractedUrl(raw: string): string | null {
+  const trimmed = raw.replace(/[)\].,;:!?'"”’]+$/g, "");
+  try {
+    const url = new URL(trimmed);
+    if (!["http:", "https:"].includes(url.protocol)) return null;
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
 /** Return a known adapter, or the generic ecommerce adapter for any public domain. */
 export function detectStore(input: string): StoreKey | null {
   try {
@@ -36,8 +125,8 @@ export function detectStore(input: string): StoreKey | null {
     const hostname = normalizeHostname(url.hostname);
     const match = Object.entries(STORE_HOSTS).find(([, hosts]) => hosts.includes(hostname));
     if (match) return match[0] as StoreKey;
-    const isShortLink = Object.values(SHORT_LINK_HOSTS).some((hosts) => hosts?.includes(hostname));
-    return isShortLink ? null : "other";
+    if (isShortLinkHostname(hostname)) return null;
+    return "other";
   } catch {
     return null;
   }
@@ -45,33 +134,39 @@ export function detectStore(input: string): StoreKey | null {
 
 export function detectShortLinkStore(input: string): Exclude<StoreKey, "other"> | null {
   try {
-    const url = new URL(input);
-    const hostname = normalizeHostname(url.hostname);
-    const match = Object.entries(SHORT_LINK_HOSTS).find(([, hosts]) => hosts?.includes(hostname));
-    return match?.[0] as Exclude<StoreKey, "other"> | null;
+    const hostname = normalizeHostname(new URL(input).hostname);
+    const match = Object.entries(SHORT_LINK_HOSTS).find(([, hosts]) =>
+      hosts?.some((host) => hostMatches(hostname, host))
+    );
+    return (match?.[0] as Exclude<StoreKey, "other"> | undefined) ?? null;
   } catch {
     return null;
   }
 }
 
 export async function resolveSupportedProductUrl(input: string): Promise<string> {
-  const url = new URL(input);
-  assertWebProtocol(url);
-  assertNoUrlCredentials(url);
-
-  const directStore = detectStore(input);
-  if (directStore) {
-    return canonicalizeStoreUrl(input, directStore);
-  }
-
-  const shortLinkStore = detectShortLinkStore(input);
-  if (!shortLinkStore) {
+  const extracted = extractProductUrl(input);
+  if (!extracted) {
     throw new Error("Paste a public product link from any ecommerce store.");
   }
 
-  const resolvedUrl = await followKnownShortLink(input);
+  const url = new URL(extracted);
+  assertWebProtocol(url);
+  assertNoUrlCredentials(url);
+
+  const directStore = detectStore(extracted);
+  if (directStore) {
+    return canonicalizeStoreUrl(extracted, directStore);
+  }
+
+  const shortLinkStore = detectShortLinkStore(extracted);
+  if (!shortLinkStore && !isShortLinkHost(extracted)) {
+    throw new Error("Paste a public product link from any ecommerce store.");
+  }
+
+  const resolvedUrl = await followKnownShortLink(extracted);
   const resolvedStore = detectStore(resolvedUrl);
-  if (!resolvedStore || (resolvedStore !== shortLinkStore && resolvedStore !== "other")) {
+  if (!resolvedStore || (shortLinkStore && resolvedStore !== shortLinkStore && resolvedStore !== "other")) {
     throw new Error("The short link did not resolve to a supported ecommerce product page.");
   }
 
@@ -262,8 +357,12 @@ function isSafePublicIpv6(value: string): boolean {
 async function followKnownShortLink(input: string): Promise<string> {
   let current = input;
 
-  for (let hop = 0; hop < 5; hop += 1) {
+  for (let hop = 0; hop < MAX_SHORT_LINK_HOPS; hop += 1) {
     assertSafeShortLinkHop(current);
+
+    // Some app-link URLs carry the destination in a query parameter instead of redirecting.
+    const fromQuery = embeddedStoreUrlFromQuery(current);
+    if (fromQuery) return fromQuery;
 
     let response = await fetchRedirect(current, "HEAD");
 
@@ -277,16 +376,114 @@ async function followKnownShortLink(input: string): Promise<string> {
       if (!location) break;
       current = new URL(location, current).toString();
       if (detectStore(current)) return current;
-      if (!detectShortLinkStore(current)) break;
+      if (!isShortLinkHost(current)) break;
       continue;
     }
 
+    // Mobile app links / deferred-deeplink pages often answer 200 with an HTML
+    // or JS redirect to the store product page instead of a 3xx Location.
+    const html = await readLimitedText(response, SHORT_LINK_BODY_CAP);
+    const embedded = findEmbeddedStoreUrl(html);
+    if (embedded) return embedded;
     break;
   }
 
   if (detectStore(current)) return current;
 
   throw new Error("Could not resolve this short link. Paste the final product URL if the short link fails.");
+}
+
+function embeddedStoreUrlFromQuery(input: string): string | null {
+  try {
+    const url = new URL(input);
+    for (const value of url.searchParams.values()) {
+      if (!/^https?:\/\//i.test(value.trim())) continue;
+      const candidate = extractProductUrl(value);
+      if (!candidate) continue;
+      const store = detectStore(candidate);
+      if (store && store !== "other" && !isShortLinkHost(candidate)) {
+        return canonicalizeStoreUrl(candidate, store);
+      }
+    }
+  } catch {
+    // Malformed query — fall through to network resolution.
+  }
+  return null;
+}
+
+function findEmbeddedStoreUrl(html: string): string | null {
+  const text = html
+    .replace(/\\u002[fF]/g, "/")
+    .replace(/\\\//g, "/")
+    .replace(/&amp;/gi, "&");
+
+  for (const pattern of EMBEDDED_URL_PATTERNS) {
+    const raw = pattern.exec(text)?.[1];
+    if (!raw) continue;
+    const candidate = extractProductUrl(safeDecode(raw));
+    if (!candidate) continue;
+    const store = detectStore(candidate);
+    if (store && store !== "other" && !isShortLinkHost(candidate)) {
+      return canonicalizeStoreUrl(candidate, store);
+    }
+  }
+
+  const storeUrlPattern = new RegExp(
+    `https?:\\/\\/(?:www\\.)?(?:${STORE_DOMAINS.join("|")})\\/[^\\s"'<>\\\\]+`,
+    "gi"
+  );
+  for (const match of text.match(storeUrlPattern) ?? []) {
+    const candidate = extractProductUrl(match);
+    if (!candidate) continue;
+    const store = detectStore(candidate);
+    if (!store || store === "other" || isShortLinkHost(candidate)) continue;
+    if (new URL(candidate).pathname.replace(/\/+$/, "").length > 1) {
+      return canonicalizeStoreUrl(candidate, store);
+    }
+  }
+
+  return null;
+}
+
+function safeDecode(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
+async function readLimitedText(response: Response, cap: number): Promise<string> {
+  const contentType = (response.headers.get("content-type") || "").toLowerCase();
+  if (contentType && !/html|text|json|javascript/i.test(contentType)) return "";
+
+  const body = response.body;
+  if (!body) return "";
+
+  const reader = body.getReader();
+  const decoder = new TextDecoder();
+  let received = 0;
+  let output = "";
+
+  try {
+    while (received < cap) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      received += value.byteLength;
+      output += decoder.decode(value, { stream: true });
+      if (received >= cap) break;
+    }
+  } catch {
+    // Partial body is still useful for embedded-redirect extraction.
+  } finally {
+    try {
+      await reader.cancel();
+    } catch {
+      // Stream already closed.
+    }
+  }
+
+  return output + decoder.decode();
 }
 
 function isRedirectStatus(status: number): boolean {

@@ -47,6 +47,7 @@ type ProxyConfig = {
 export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
   const { store } = assertAllowedProductUrl(url);
   const canonicalUrl = canonicalizeStoreUrl(url, store);
+  const proxyConfigured = Boolean(process.env.SCRAPER_PROXY_ENDPOINT);
   let directError: unknown;
 
   try {
@@ -62,11 +63,12 @@ export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
         attempts: direct.attempts
       };
     }
+    directError = new Error("The store page did not contain a readable product price.");
   } catch (error) {
     directError = error;
   }
 
-  if (process.env.SCRAPER_PROXY_ENDPOINT) {
+  if (proxyConfigured) {
     try {
       const proxy = await fetchHtml(canonicalUrl, store, "proxy");
       const proxyParsed = parseProductHtml(proxy.html, store, { requestedUrl: canonicalUrl });
@@ -84,7 +86,7 @@ export async function fetchProductSnapshot(url: string): Promise<ScanResult> {
     }
   }
 
-  throw buildUserFacingScanError(store, directError);
+  throw buildUserFacingScanError(store, directError, proxyConfigured);
 }
 
 export async function scanAndSaveProduct(inputUrl: string, userId?: string): Promise<ProductDocument> {
@@ -649,43 +651,8 @@ export function isRetryableFetchError(error: unknown): boolean {
   );
 }
 
-function buildUserFacingScanError(store: StoreKey, error: unknown): Error {
+function buildUserFacingScanError(store: StoreKey, error: unknown, proxyConfigured = false): Error {
   const message = error instanceof Error ? error.message : String(error || "");
-  const isTls = /tls|ssl|handshake|ssl3_read_bytes|alert internal error|fetch failed/i.test(message);
-
-  if (store === "flipkart" && isTls) {
-    return new Error(
-      "Flipkart blocked the direct secure connection. Configure SCRAPER_PROXY_ENDPOINT in .env.local for reliable scans."
-    );
-  }
-
-  if (store === "flipkart") {
-    return new Error(
-      "Could not read the Flipkart product price. Paste the final www.flipkart.com product URL, or configure SCRAPER_PROXY_ENDPOINT if Flipkart blocks requests."
-    );
-  }
-
-  if (store === "amazon" && isTls) {
-    return new Error(
-      "Amazon blocked the direct connection. Configure SCRAPER_PROXY_ENDPOINT for reliable scans."
-    );
-  }
-
-  if (store === "myntra" && isTls) {
-    return new Error(
-      "Myntra blocked the direct connection. Configure SCRAPER_PROXY_ENDPOINT for reliable scans."
-    );
-  }
-
-  if (store === "ajio" && isTls) {
-    return new Error(
-      "Ajio blocked the direct connection. Configure SCRAPER_PROXY_ENDPOINT for reliable scans."
-    );
-  }
-
-  if (/blocked|denied|robot|captcha|403|429/i.test(message)) {
-    return new Error("The store blocked this request. Configure SCRAPER_PROXY_ENDPOINT to bypass.");
-  }
 
   if (/multiple priced products/i.test(message)) {
     return new Error(
@@ -693,7 +660,19 @@ function buildUserFacingScanError(store: StoreKey, error: unknown): Error {
     );
   }
 
-  return new Error("Could not read this product price. The store may have blocked the request or changed its page format.");
+  // Cloud hosts (Vercel) are widely rejected directly by Amazon / Flipkart /
+  // Myntra / AJIO — retrying the same URL or pasting the final product page
+  // will not help; an operator-configured render proxy is the reliability path.
+  if (!proxyConfigured) {
+    const storeName = getStoreLabel(store);
+    return new Error(
+      `Could not read this product price — ${storeName} blocked the scan from this server. Configure SCRAPER_PROXY_ENDPOINT for reliable scans.`
+    );
+  }
+
+  return new Error(
+    "Could not read this product price even through the scraper proxy. The store may have blocked the request — try again later."
+  );
 }
 
 function sleep(ms: number): Promise<void> {

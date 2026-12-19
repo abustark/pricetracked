@@ -1,9 +1,10 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { FormEvent, useState } from "react";
+import { ClipboardEvent, FormEvent, useState } from "react";
 import { Icon } from "@/components/Icons";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import { extractProductUrl } from "@/lib/stores";
 
 const DEMO_PRODUCTS = [
   {
@@ -31,8 +32,12 @@ export function TrackForm({ signedIn = false }: { signedIn?: boolean }) {
   const [pasteLoading, setPasteLoading] = useState(false);
 
   async function trackUrl(targetUrl: string) {
-    const trimmed = targetUrl.trim();
-    if (!trimmed) return;
+    const trimmed = extractProductUrl(targetUrl) ?? "";
+    if (!trimmed) {
+      setStatus("error");
+      setMessage("Paste a product link from any ecommerce store (starting with http:// or https://).");
+      return;
+    }
 
     setStatus("loading");
     setMessage("Reading product price…");
@@ -75,6 +80,17 @@ export function TrackForm({ signedIn = false }: { signedIn?: boolean }) {
     trackUrl(demoUrl);
   }
 
+  function handlePaste(event: ClipboardEvent<HTMLInputElement>) {
+    const pasted = event.clipboardData.getData("text");
+    const extracted = extractProductUrl(pasted);
+    if (extracted && extracted !== pasted.trim()) {
+      event.preventDefault();
+      setUrl(extracted);
+      setMessage("");
+      setStatus("idle");
+    }
+  }
+
   async function pasteFromClipboard() {
     if (!navigator.clipboard) {
       setMessage("Paste the product URL into the field above.");
@@ -84,7 +100,8 @@ export function TrackForm({ signedIn = false }: { signedIn?: boolean }) {
 
     setPasteLoading(true);
     try {
-      setUrl(await navigator.clipboard.readText());
+      const clipboardText = await navigator.clipboard.readText();
+      setUrl(extractProductUrl(clipboardText) ?? clipboardText.trim());
       setMessage("");
       setStatus("idle");
     } catch {
@@ -109,9 +126,13 @@ export function TrackForm({ signedIn = false }: { signedIn?: boolean }) {
             name="url"
             value={url}
             onChange={(event) => setUrl(event.target.value)}
+            onPaste={handlePaste}
             placeholder="https://store.com/product…"
-            type="url"
+            type="text"
             inputMode="url"
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
             autoComplete="url"
             aria-label="Product URL"
             aria-invalid={status === "error" ? true : undefined}

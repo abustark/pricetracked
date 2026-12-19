@@ -85,7 +85,7 @@ bun run test          # single run (21 suites / 194 unit tests)
 bun run test:watch
 ```
 
-Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
+Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, **mobile share-link extraction / app-link resolution**, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
 **Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, standalone `/alerts` and `/settings` pages, legal pages and real HTTP 404s for bad product ids and unknown routes.
 
@@ -208,7 +208,9 @@ Target-price alerts are **in-app only**. There is no email or push delivery, and
 
 ## Scraping Notes
 
-Direct HTML fetching can be blocked by ecommerce anti-bot systems. The scanner is intentionally isolated in `lib/scanner.ts` so you can replace or enhance it without changing the UI or analytics.
+Direct HTML fetching can be blocked by ecommerce anti-bot systems. Amazon India, Flipkart, Myntra and AJIO routinely block requests from cloud/datacenter IPs (including Vercel Functions), so scans from a deployed instance usually need a render proxy to succeed. The scanner is intentionally isolated in `lib/scanner.ts` so you can replace or enhance it without changing the UI or analytics.
+
+Paste-to-track accepts mobile app share links and share-sheet text, not just clean product URLs: it extracts the first `http(s)` link from pasted text, restores a missing scheme for known store domains, and follows app-link / shortener hosts — Amazon (`amzn.in`, `amzn.to`, `a.co`, `amzn.eu`, `amzn.asia`, `amazon.onelink.me`), Flipkart (`dl.flipkart.com`, `fkrt.it`, `fkrt.co`, `flipkart.onelink.me`), Myntra (`myntr.it`, `myntra.onelink.me`) and AJIO (`ajiio.in`, `ajioapps.onelink.me`) plus generic `*.onelink.me` / `*.app.link` — including 3xx redirects and HTML/JS landing pages that carry the destination in a query parameter or meta/JS redirect.
 
 For production reliability, configure a legal scraping/rendering provider and set:
 

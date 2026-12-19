@@ -5,12 +5,13 @@ import { sanitizeErrorMessage } from "@/lib/errors";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import { getMaxProductsPerUser } from "@/lib/schedule";
 import { requestProductScan } from "@/lib/scanner";
+import { extractProductUrl } from "@/lib/stores";
 import { getOrCreateViewer, getViewer, setGuestCookie } from "@/lib/viewer";
 import { queryWatchlist } from "@/lib/watchlist";
 import type { ProductDocument } from "@/lib/types";
 
 const TrackSchema = z.object({
-  url: z.string().url()
+  url: z.string()
 });
 
 export async function GET(request: Request) {
@@ -52,6 +53,15 @@ export async function POST(request: Request) {
   try {
     const viewer = await getOrCreateViewer();
     const body = TrackSchema.parse(await request.json());
+    // Mobile share sheets often paste "Check out this product <link>" — keep
+    // only the product URL instead of rejecting the whole string.
+    const productUrl = extractProductUrl(body.url);
+    if (!productUrl) {
+      return NextResponse.json(
+        { error: "Paste a product link from any ecommerce store (starting with http:// or https://)." },
+        { status: 400 }
+      );
+    }
     await ensureIndexes();
 
     // Bound unbounded guest/account creation before any external request.
@@ -68,7 +78,7 @@ export async function POST(request: Request) {
     }
 
     // Every scan trigger goes through the same claim → scan → release policy.
-    const product = await requestProductScan(body.url, viewer.userId);
+    const product = await requestProductScan(productUrl, viewer.userId);
 
     const response = NextResponse.json({
       product: {

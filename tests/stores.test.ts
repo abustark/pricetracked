@@ -6,8 +6,10 @@ import {
   canonicalizeStoreUrl,
   detectShortLinkStore,
   detectStore,
+  extractProductUrl,
   getStoreLabel,
   isSafePublicHostname,
+  isShortLinkHost,
   normalizeProductUrl,
   resolveSupportedProductUrl
 } from "@/lib/stores";
@@ -31,7 +33,51 @@ describe("store detection", () => {
   it("recognises short-link hosts and refuses to treat them as products", () => {
     expect(detectShortLinkStore("https://amzn.in/d/abc")).toBe("amazon");
     expect(detectShortLinkStore("https://fkrt.it/abc")).toBe("flipkart");
+    expect(detectShortLinkStore("https://myntr.it/abc")).toBe("myntra");
+    expect(detectShortLinkStore("https://flipkart.onelink.me/abc")).toBe("flipkart");
+    expect(detectShortLinkStore("https://myntra.onelink.me/abc")).toBe("myntra");
+    expect(detectShortLinkStore("https://ajioapps.onelink.me/abc")).toBe("ajio");
     expect(detectStore("https://amzn.in/d/abc")).toBeNull();
+    expect(detectStore("https://myntra.onelink.me/abc")).toBeNull();
+  });
+
+  it("recognises brand-agnostic app-link and shortener hosts", () => {
+    expect(isShortLinkHost("https://myntra.onelink.me/abc")).toBe(true);
+    expect(isShortLinkHost("https://ajioapps.onelink.me/abc")).toBe(true);
+    expect(isShortLinkHost("https://somebrand.onelink.me/abc")).toBe(true);
+    expect(isShortLinkHost("https://bit.ly/abc")).toBe(true);
+    expect(isShortLinkHost("https://www.flipkart.com/item/p/itm1")).toBe(false);
+    expect(detectStore("https://somebrand.onelink.me/abc")).toBeNull();
+  });
+});
+
+describe("pasted text extraction", () => {
+  it("pulls the product URL out of mobile share-sheet text", () => {
+    expect(
+      extractProductUrl(
+        "Check out Casio W-737H at Flipkart! https://dl.flipkart.com/s/xq03JzNNNN — shared via app"
+      )
+    ).toBe("https://dl.flipkart.com/s/xq03JzNNNN");
+    expect(extractProductUrl("  https://www.flipkart.com/item/p/itm123  ")).toBe(
+      "https://www.flipkart.com/item/p/itm123"
+    );
+    expect(extractProductUrl("Look at this (https://amzn.in/d/abc).")).toBe("https://amzn.in/d/abc");
+  });
+
+  it("restores a missing scheme for bare store domains", () => {
+    expect(extractProductUrl("www.flipkart.com/item/p/itm123")).toBe(
+      "https://www.flipkart.com/item/p/itm123"
+    );
+    expect(extractProductUrl("flipkart.com/item/p/itm123")).toBe(
+      "https://flipkart.com/item/p/itm123"
+    );
+  });
+
+  it("returns null for text without a public web link", () => {
+    expect(extractProductUrl("just some text")).toBeNull();
+    expect(extractProductUrl("")).toBeNull();
+    expect(extractProductUrl("javascript:alert(1)")).toBeNull();
+    expect(extractProductUrl(undefined)).toBeNull();
   });
 });
 
@@ -155,6 +201,64 @@ describe("short-link resolution", () => {
   it("uses the generic adapter for any other public domain", async () => {
     await expect(resolveSupportedProductUrl("https://example.com/not-a-product")).resolves.toBe(
       "https://example.com/not-a-product"
+    );
+  });
+
+  it("resolves a share-sheet message containing a Flipkart short link", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { location: "https://www.flipkart.com/item/p/itm123?pid=ABC&cmpid=share" }
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      resolveSupportedProductUrl("Check this out: https://dl.flipkart.com/s/abc123 shared from app")
+    ).resolves.toBe("https://www.flipkart.com/item/p/itm123?pid=ABC&cmpid=share");
+  });
+
+  it("follows app-link hosts (onelink.me / app.link) to the store product", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(null, {
+          status: 302,
+          headers: { location: "https://www.myntra.com/shoes/123/buy?utm_source=app" }
+        })
+      )
+    );
+
+    await expect(resolveSupportedProductUrl("https://myntra.onelink.me/abc/xyz")).resolves.toBe(
+      "https://www.myntra.com/shoes/123/buy?utm_source=app"
+    );
+  });
+
+  it("extracts the destination from a query-embedded app link without fetching", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(
+      resolveSupportedProductUrl(
+        "https://ajioapps.onelink.me/abc?deep_link_value=https%3A%2F%2Fwww.ajio.com%2Fproduct%2Fp%2F442013322%3Futm_source%3Dapp"
+      )
+    ).resolves.toBe("https://www.ajio.com/product/p/442013322?utm_source=app");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("extracts the destination from an HTML/JS landing page when there is no redirect", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        new Response(
+          "<html><head><meta http-equiv=\"refresh\" content=\"0;url=https://www.flipkart.com/watch/p/itmABC?pid=W1\"></head></html>",
+          { status: 200, headers: { "content-type": "text/html" } }
+        )
+      )
+    );
+
+    await expect(resolveSupportedProductUrl("https://flipkart.onelink.me/abc/xyz")).resolves.toBe(
+      "https://www.flipkart.com/watch/p/itmABC?pid=W1"
     );
   });
 });
