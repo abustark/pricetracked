@@ -21,6 +21,7 @@ const baseInput: AlertEmailInput = {
   target: 10000,
   baseline: 12600,
   dropPercent: 22,
+  mrp: 15999,
   highestPrice: 13000,
   observedAt: new Date("2026-12-20T00:00:00.000Z")
 };
@@ -46,6 +47,7 @@ describe("buildAlertEmail", () => {
     expect(email.subject).toContain("22% below its normal price");
     expect(email.text).toContain("Store: Amazon — https://www.amazon.in/dp/B0DGJ9N27P");
     expect(email.text).toContain("Highest tracked price: ₹13,000");
+    expect(email.text).toContain("MRP: ₹15,999 (39% off)");
     expect(email.text).toContain("Normal tracked price: ₹12,600");
     expect(email.text).toContain("Low-price threshold: ₹10,000");
     expect(email.html).toContain("Casio GBD-200 &lt;watch&gt;");
@@ -54,8 +56,18 @@ describe("buildAlertEmail", () => {
     expect(email.html).toContain('href="https://www.amazon.in/dp/B0DGJ9N27P"');
     expect(email.html).toContain(">Highest price</div>");
     expect(email.html).toContain("₹13,000");
+    expect(email.html).toContain("39% off MRP ₹15,999");
     expect(email.html).toContain("Noticed on");
     expect(email.html).not.toContain("<watch>");
+  });
+
+  it("omits the discount when no real MRP is available", () => {
+    const email = buildAlertEmail({ ...baseInput, mrp: undefined });
+
+    expect(email.text).not.toContain("MRP:");
+    expect(email.html).not.toContain("off MRP");
+    expect(email.html).not.toContain("MRP discount");
+    expect(email.html).not.toContain("below normal");
   });
 
   it("omits unsafe image URLs and escapes store labels", () => {

@@ -7,8 +7,19 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.8`** (current head is `2.2.7` — see below)
+> - **`main` → `2.2.9`** (current head is `2.2.8` — see below)
 
+
+### 2.2.8 - use real MRP discounts in alert emails, omit when unavailable
+
+- **Date**: 2026-12-20
+- **Why**: owner asked to either use the real current discount against retailer MRP in the alert email, or remove the discount if it cannot be shown honestly. The previous email badge showed the computed drop below the tracked baseline ("X% below normal"), which is a low-price rule signal, not a retailer MRP discount.
+- **Changes**:
+  - `lib/email.ts`: `buildAlertEmail()` accepts optional `mrp`; the highlighted price card and description now show `X% off MRP` only when the genuine scan exposed an MRP above the observed price. The details table adds a real `MRP discount` row (`₹MRP (X% off)`), and the plain-text body adds `MRP: … (X% off)`. When no MRP is available (or `mrp <= observedPrice`), all discount vs MRP content is omitted rather than estimated. The existing low-price explanation remains based on the tracked baseline.
+  - `lib/scanner.ts`: passes the genuine scan's `snapshot.mrp` into both target and automatic low-price alert emails.
+  - `tests/alert-email.test.ts` + `tests/auto-low-alerts.test.ts`: assert real MRP discount rendering, omission without MRP, and scanner-to-email MRP passing (25 suites / 233 tests).
+  - `package.json`: version `2.2.8`.
+- **Verification**: local gates not run this turn per repo rule 2 — pushing triggers CI and the production deployment.
 
 ### 2.2.7 - fix signed-in pages crashing with a server-side exception
 

@@ -313,6 +313,7 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
         target: existing.targetPrice,
         baseline: normalPrice.baseline,
         dropPercent: normalPrice.actualDropPercent,
+        mrp: snapshot.mrp,
         highestPrice: highestObservedPrice,
         observedAt: now
       }
@@ -334,6 +335,7 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
         target: autoLow.lowThreshold,
         baseline: autoLow.baseline,
         dropPercent: autoLow.actualDropPercent,
+        mrp: snapshot.mrp,
         highestPrice: highestObservedPrice,
         observedAt: now
       }

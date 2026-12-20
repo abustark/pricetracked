@@ -20,6 +20,8 @@ export type AlertEmailInput = {
   baseline?: number;
   /** Actual percentage below the baseline at the crossing. */
   dropPercent?: number;
+  /** Retailer MRP from the genuine scan; real discount is shown only when present. */
+  mrp?: number;
   /** Highest genuine observed price for this product, including this scan. */
   highestPrice?: number;
   observedAt: Date;
@@ -80,6 +82,13 @@ export function buildAlertEmail(input: AlertEmailInput): {
     (input.baseline != null ? Math.max(input.baseline, input.observedPrice) : undefined);
   const highestPrice =
     highestPriceValue != null ? formatMoney(highestPriceValue, input.currency) : undefined;
+  const mrpValue =
+    input.mrp != null && Number.isFinite(input.mrp) && input.mrp > input.observedPrice
+      ? input.mrp
+      : undefined;
+  const mrp = mrpValue != null ? formatMoney(mrpValue, input.currency) : undefined;
+  const mrpDiscountPercent =
+    mrpValue != null ? Math.round(((mrpValue - input.observedPrice) / mrpValue) * 100) : undefined;
   const observedWhen = `${formatDate(input.observedAt)} IST`;
 
   let subject: string;
@@ -111,6 +120,9 @@ export function buildAlertEmail(input: AlertEmailInput): {
     `Store: ${storeLabel}${storeLink ? ` — ${storeLink}` : ""}`,
     `Observed price: ${price}`,
     highestPrice ? `Highest tracked price: ${highestPrice}` : undefined,
+    mrp && mrpDiscountPercent != null
+      ? `MRP: ${mrp} (${mrpDiscountPercent}% off)`
+      : undefined,
     input.kind === "auto_low" && baseline ? `Normal tracked price: ${baseline}` : undefined,
     input.kind === "auto_low" ? `Low-price threshold: ${threshold}` : `Your target: ${threshold}`,
     `Observed: ${observedWhen}`
@@ -143,8 +155,8 @@ export function buildAlertEmail(input: AlertEmailInput): {
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#07544a;margin:0 0 6px;">${escapeHtml(priceLabel)}</div>
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:26px;line-height:1.15;font-weight:800;color:#07544a;font-variant-numeric:tabular-nums;">${escapeHtml(price)}</div>
         ${
-          input.kind === "auto_low" && dropPercent != null
-            ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;font-weight:700;color:#0b6b5f;margin:5px 0 0;">${dropPercent}% below normal</div>`
+          mrp && mrpDiscountPercent != null
+            ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;font-weight:700;color:#0b6b5f;margin:5px 0 0;">${mrpDiscountPercent}% off MRP ${escapeHtml(mrp)}</div>`
             : ""
         }
       </td>`;
@@ -170,6 +182,12 @@ export function buildAlertEmail(input: AlertEmailInput): {
       ? `<tr>
           <td style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;color:#5d574a;">Normal tracked price</td>
           <td align="right" style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;color:#16130d;">${escapeHtml(baseline)}</td>
+        </tr>`
+      : "",
+    mrp && mrpDiscountPercent != null
+      ? `<tr>
+          <td style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;color:#5d574a;">MRP discount</td>
+          <td align="right" style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;color:#16130d;">${escapeHtml(mrp)} (${mrpDiscountPercent}% off)</td>
         </tr>`
       : "",
     `<tr>
