@@ -7,8 +7,9 @@ export type DropItem = {
   store: StoreKey;
   url: string;
   price: number;
-  mrp?: number;
-  drop?: string;
+  mrp: number;
+  discountPercent: number;
+  drop: string;
 };
 
 /** Rotation window: same 3 drops per browser for 6h from first open. */
@@ -16,7 +17,9 @@ export const DROPS_WINDOW_MS = 6 * 60 * 60 * 1000;
 export const DROPS_COOKIE = "pricetracked-drops";
 
 const FETCH_TIMEOUT_MS = 8000;
-const MAX_TRIES = 5;
+const TARGET_DROPS = 3;
+const BATCH_SIZE = 3;
+const MAX_CANDIDATES_SCANNED = 9;
 
 /**
  * Famous products under ₹1,00,000 — real product-page URLs verified via web
@@ -84,17 +87,26 @@ async function scanDrops(windowStart: number): Promise<DropItem[]> {
   const items: DropItem[] = [];
   let index = 0;
 
-  while (items.length < 3 && index < ordered.length && index < MAX_TRIES) {
-    const batch = ordered.slice(index, index + Math.min(3 - items.length, MAX_TRIES - index));
+  // Only products with a real live MRP above the current scanned price are
+  // returned. Products without a readable MRP (or with no discount) are
+  // skipped; if none qualify, the homepage tape is hidden entirely.
+  while (
+    items.length < TARGET_DROPS &&
+    index < ordered.length &&
+    index < MAX_CANDIDATES_SCANNED
+  ) {
+    const batchSize = Math.min(BATCH_SIZE, ordered.length - index, MAX_CANDIDATES_SCANNED - index);
+    const batch = ordered.slice(index, index + batchSize);
     index += batch.length;
     const results = await Promise.allSettled(
       batch.map((candidate) => withTimeout(fetchProductSnapshot(candidate.url), FETCH_TIMEOUT_MS))
     );
 
     results.forEach((result, i) => {
-      if (items.length >= 3) return;
+      if (items.length >= TARGET_DROPS) return;
       if (result.status === "fulfilled" && result.value?.price) {
-        items.push(toDropItem(batch[i], result.value));
+        const item = toDropItem(batch[i], result.value);
+        if (item) items.push(item);
       }
     });
   }
@@ -102,15 +114,28 @@ async function scanDrops(windowStart: number): Promise<DropItem[]> {
   return items;
 }
 
-function toDropItem(candidate: DropCandidate, snapshot: ScanResult): DropItem {
+/**
+ * Build a homepage drop chip only from a genuine MRP exposed by the live scan.
+ * The percentage is computed from the current price and that MRP (never from
+ * a stored or estimated discount); returns null when no real MRP applies.
+ */
+export function toDropItem(candidate: DropCandidate, snapshot: ScanResult): DropItem | null {
   const price = Math.round(snapshot.price);
   const mrp = snapshot.mrp && snapshot.mrp > price ? Math.round(snapshot.mrp) : undefined;
-  const drop = snapshot.discountPercent
-    ? `▼ ${snapshot.discountPercent}%`
-    : mrp
-      ? `▼ ₹${(mrp - price).toLocaleString("en-IN")}`
-      : undefined;
-  return { name: candidate.name, store: candidate.store, url: candidate.url, price, mrp, drop };
+  if (!mrp) return null;
+
+  const discountPercent = Math.round(((mrp - price) / mrp) * 100);
+  if (discountPercent <= 0) return null;
+
+  return {
+    name: candidate.name,
+    store: candidate.store,
+    url: candidate.url,
+    price,
+    mrp,
+    discountPercent,
+    drop: `${discountPercent}% off MRP`
+  };
 }
 
 function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {

@@ -48,8 +48,10 @@ export function RecentDrops() {
       <span className="tape-label">Current discounts vs MRP</span>
       {items.map((item) => (
         <span className="tape-chip" key={item.url}>
-          <span className={`store-dot ${item.store}`} /> {item.name} <strong>₹{item.price.toLocaleString("en-IN")}</strong>{" "}
-          {item.drop ? <span className="tape-drop">{item.drop}</span> : null}
+          <span className={`store-dot ${item.store}`} /> {item.name}{" "}
+          <strong>₹{item.price.toLocaleString("en-IN")}</strong>{" "}
+          <span className="tape-mrp">MRP ₹{item.mrp.toLocaleString("en-IN")}</span>{" "}
+          <span className="tape-drop">{item.drop}</span>
         </span>
       ))}
     </div>

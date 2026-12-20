@@ -203,6 +203,7 @@ button { -webkit-tap-highlight-color: transparent; }
 .tape-label { display: inline-flex; align-items: center; padding: 7px 0; color: var(--muted); font-family: var(--mono); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
 .tape-chip { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 75%, transparent); color: var(--muted); font-family: var(--mono); font-size: 11px; box-shadow: var(--shadow-soft); }
 .tape-chip strong { color: var(--ink); font-weight: 700; font-variant-numeric: tabular-nums; }
+.tape-mrp { color: var(--muted); font-variant-numeric: tabular-nums; text-decoration: line-through; text-decoration-color: color-mix(in srgb, var(--muted) 65%, transparent); }
 .tape-drop { color: var(--success); font-weight: 700; font-variant-numeric: tabular-nums; }
 
 /* Skeleton chips shown while live drop prices load. */

@@ -7,8 +7,20 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.9`** (current head is `2.2.8` — see below)
+> - **`main` → `2.2.10`** (current head is `2.2.9` — see below)
 
+
+### 2.2.9 - home hero shows only real live MRP discounts or hides
+
+- **Date**: 2026-12-20
+- **Why**: owner clarified the earlier request was about the homepage “Current discounts vs MRP” heading and its 3 product suggestions (iPhone, Nike Pegasus, etc.) — they must use real current discounts against retailer MRP, or be removed if that cannot be shown honestly. Previously the tape picked the first 3 products with any readable price, even when 2 of 3 had no MRP/discount (e.g. Galaxy S25 FE and Levi's 501 showed no discount under the MRP heading).
+- **Changes**:
+  - `lib/recent-drops.ts`: `toDropItem()` now returns a chip only when the live scan exposes a real MRP above the current price; it computes the percentage from those live values instead of using `snapshot.discountPercent`, includes `mrp` + `discountPercent`, and returns `null` otherwise. `scanDrops()` scans up to 3 batches (9 candidates) until 3 genuinely discounted products are found; if none qualify the API returns `items: []` and the homepage tape is hidden entirely.
+  - `components/RecentDrops.tsx`: each chip now displays the live price, struck-through `MRP ₹…` and `X% off MRP`; empty results render nothing (heading and suggestions removed).
+  - `app/globals.css`: `.tape-mrp` struck-through muted style matching the receipt-tape design.
+  - `tests/recent-drops.test.ts` (new, 4 tests): real MRP discount math, discount computed from live price/MRP, and omission for missing/equal/lower MRP.
+  - `package.json`: version `2.2.9`.
+- **Verification**: local gates not run this turn per repo rule 2 — pushing triggers CI and the production deployment.
 
 ### 2.2.8 - use real MRP discounts in alert emails, omit when unavailable
 
