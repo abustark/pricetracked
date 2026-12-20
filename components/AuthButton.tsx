@@ -1,5 +1,6 @@
 import type { Session } from "next-auth";
 import { auth, signOut } from "@/auth";
+import { AccountMenu } from "@/components/AccountMenu";
 import { GoogleSignInPill } from "@/components/GoogleSignInPill";
 import { Icon } from "@/components/Icons";
 
@@ -28,7 +29,7 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
   const email = currentSession.user.email || "Google account";
 
   return (
-    <details className="account-menu" onKeyDown={(e) => { if (e.key === "Escape") { (e.currentTarget as HTMLDetailsElement).open = false; } }}>
+    <AccountMenu>
       <summary className="user-chip" aria-label="Open account menu" title={displayName}>
         {currentSession.user.image ? (
           // eslint-disable-next-line @next/next/no-img-element
@@ -56,6 +57,6 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
           </button>
         </form>
       </div>
-    </details>
+    </AccountMenu>
   );
 }

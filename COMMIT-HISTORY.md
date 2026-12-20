@@ -7,8 +7,19 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.7`** (current head is `2.2.6` — see below)
+> - **`main` → `2.2.8`** (current head is `2.2.7` — see below)
 
+
+### 2.2.7 - fix signed-in pages crashing with a server-side exception
+
+- **Date**: 2026-12-20
+- **Why**: owner reported "Application error: a server-side exception has occurred" (Digest `2296375411`) when signing in and using the site. Vercel runtime logs pinned it to `/` and `/settings`: `Error: Event handlers cannot be passed to Client Component props. {className: ..., onKeyDown: function onKeyDown, ...}`.
+- **Root cause**: `components/AuthButton.tsx` is an async Server Component, and its signed-in branch rendered `<details className="account-menu" onKeyDown={...}>` directly. Anonymous pages rendered the sign-in pill client component and worked; every signed-in page crashed while serializing the RSC payload.
+- **Changes**:
+  - `components/AccountMenu.tsx` (new): small Client Component wrapper around the account `<details>` dropdown that owns the Escape-key `onKeyDown` handler.
+  - `components/AuthButton.tsx`: signed-in branch now wraps the summary and server-action sign-out form in `<AccountMenu>` instead of passing an event handler from the Server Component.
+  - `package.json`: version `2.2.7`.
+- **Verification**: local gates not run this turn per repo rule 2 — pushing triggers CI and the production deployment; the fix removes the exact RSC boundary violation logged by production.
 
 ### 2.2.6 - add automatic low-price email alerts
 
