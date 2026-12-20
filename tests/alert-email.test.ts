@@ -58,7 +58,7 @@ describe("buildAlertEmail", () => {
       dropPercent: undefined
     });
 
-    expect(email.subject).toBe("Casio GBD-200 <watch>: ₹9,800 hit your target price");
+    expect(email.subject).toBe("Casio GBD-200 <watch> hit your target price at ₹9,800");
     expect(email.text).toContain("Your target: ₹10,000");
     expect(email.text).not.toContain("Normal tracked price");
   });
