@@ -18,8 +18,11 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **Changes**:
   - `components/AccountMenu.tsx` (new): small Client Component wrapper around the account `<details>` dropdown that owns the Escape-key `onKeyDown` handler.
   - `components/AuthButton.tsx`: signed-in branch now wraps the summary and server-action sign-out form in `<AccountMenu>` instead of passing an event handler from the Server Component.
-  - `package.json`: version `2.2.7`.
-- **Verification**: local gates not run this turn per repo rule 2 — pushing triggers CI and the production deployment; the fix removes the exact RSC boundary violation logged by production.
+  - `lib/email.ts`: redesigned alert email HTML in the site's warm/teal theme — product image when available (safe http(s) URLs only), product title, linked store name, prominent alerted price and drop, Highest price vs Alerted price comparison strip, Noticed date/time, Store / Normal tracked price / Low-price threshold (or target) details, primary "View price history" button and secondary "Open on {store}" button, plus rule explanation and settings link; plain-text body updated with store link, highest tracked price and observed time. New optional inputs `imageUrl` and `highestPrice`; unsafe/protocol-unsafe image URLs are omitted.
+  - `lib/scanner.ts`: passes the scan's `imageUrl` and the highest genuine observed price (prior genuine observations + current scan) into both target and automatic low-price alert emails.
+  - `tests/alert-email.test.ts` + `tests/auto-low-alerts.test.ts`: assert product image, linked store, highest price, notice time, unsafe image handling and scanner-to-email data passing (total 25 suites / 232 tests).
+  - `package.json`: version `2.2.7`; `COMMIT-HISTORY.md`: entry updated.
+- **Verification**: local gates not run this turn per repo rule 2 — pushing triggers CI (`lint`, `typecheck`, `test`, `build`, Playwright smoke) and the production deployment. The sign-in hotfix was pushed first as `b9fae74` to restore signed-in pages immediately; the email redesign follows under the same `2.2.7` version.
 
 ### 2.2.6 - add automatic low-price email alerts
 

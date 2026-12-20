@@ -179,6 +179,12 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     currentPrice: snapshot.price,
     dropPercent
   });
+  // Highest genuine observed price for the alert email: prior genuine
+  // observations plus this scan (never synthetic history or store MRP).
+  const highestObservedPrice = priorSamples.reduce(
+    (highest, sample) => (Number.isFinite(sample.price) && sample.price > highest ? sample.price : highest),
+    snapshot.price
+  );
   const autoLow = autoLowEligible
     ? evaluateLowPriceAlert({
         samples: priorSamples,
@@ -301,11 +307,13 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
         productTitle: snapshot.title,
         productUrl: canonicalUrl,
         storeLabel,
+        imageUrl: snapshot.imageUrl,
         observedPrice: snapshot.price,
         currency: snapshot.currency,
         target: existing.targetPrice,
         baseline: normalPrice.baseline,
         dropPercent: normalPrice.actualDropPercent,
+        highestPrice: highestObservedPrice,
         observedAt: now
       }
     });
@@ -320,11 +328,13 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
         productTitle: snapshot.title,
         productUrl: canonicalUrl,
         storeLabel,
+        imageUrl: snapshot.imageUrl,
         observedPrice: snapshot.price,
         currency: snapshot.currency,
         target: autoLow.lowThreshold,
         baseline: autoLow.baseline,
         dropPercent: autoLow.actualDropPercent,
+        highestPrice: highestObservedPrice,
         observedAt: now
       }
     });

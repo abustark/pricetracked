@@ -182,6 +182,36 @@ describe("automatic low-price alerts in the scanner", () => {
     expect(alertInsertOne.mock.calls[0][0].target).toBe(10000);
   });
 
+  it("passes product image, store link and highest genuine price to the alert email", async () => {
+    dbMock(
+      existingProduct({
+        targetPrice: 10000,
+        targetAlertEnabled: true,
+        targetPriceReached: false,
+        lastPrice: 12600
+      })
+    );
+    const html = `<html><head><script type="application/ld+json">
+      {"@type":"Product","name":"Casio GBD-200","sku":"B0DGJ9N27P","image":"https://m.media-amazon.com/images/I/watch.jpg","offers":{"@type":"Offer","price":"9800","priceCurrency":"INR","availability":"https://schema.org/InStock"}}
+    </script></head><body></body></html>`;
+    vi.stubEnv("RESEND_API_KEY", "re_test_key");
+    vi.stubEnv("ALERT_EMAIL_TO", "owner@example.com");
+    fetchMock.mockImplementation(async (url: string) =>
+      String(url).includes("api.resend.com")
+        ? new Response(JSON.stringify({ id: "email-1" }), { status: 200 })
+        : htmlResponse(html)
+    );
+
+    await scanAndSaveProduct(PRODUCT_URL, ACCOUNT_ID);
+
+    const resendCall = fetchMock.mock.calls.find(([url]) => String(url).includes("api.resend.com"));
+    expect(resendCall).toBeTruthy();
+    const body = JSON.parse(resendCall![1].body);
+    expect(body.html).toContain('src="https://m.media-amazon.com/images/I/watch.jpg"');
+    expect(body.html).toContain("₹13,000");
+    expect(body.html).toContain('href="https://www.amazon.in/dp/B0DGJ9N27P"');
+  });
+
   it("does not create auto-low events for guest products", async () => {
     const guestId = "3f9c1a2b-1234-4abc-9def-0123456789ab";
     const { alertInsertOne, productUpdateOne } = dbMock(existingProduct({ userId: guestId }));

@@ -15,11 +15,13 @@ const baseInput: AlertEmailInput = {
   productTitle: "Casio GBD-200 <watch>",
   productUrl: "https://www.amazon.in/dp/B0DGJ9N27P",
   storeLabel: "Amazon",
+  imageUrl: "https://m.media-amazon.com/images/I/watch.jpg",
   observedPrice: 9800,
   currency: "INR",
   target: 10000,
   baseline: 12600,
   dropPercent: 22,
+  highestPrice: 13000,
   observedAt: new Date("2026-12-20T00:00:00.000Z")
 };
 
@@ -42,11 +44,33 @@ describe("buildAlertEmail", () => {
 
     expect(email.subject).toContain("₹9,800");
     expect(email.subject).toContain("22% below its normal price");
+    expect(email.text).toContain("Store: Amazon — https://www.amazon.in/dp/B0DGJ9N27P");
+    expect(email.text).toContain("Highest tracked price: ₹13,000");
     expect(email.text).toContain("Normal tracked price: ₹12,600");
     expect(email.text).toContain("Low-price threshold: ₹10,000");
     expect(email.html).toContain("Casio GBD-200 &lt;watch&gt;");
     expect(email.html).toContain("/products/507f1f77bcf86cd799439011");
+    expect(email.html).toContain('src="https://m.media-amazon.com/images/I/watch.jpg"');
+    expect(email.html).toContain('href="https://www.amazon.in/dp/B0DGJ9N27P"');
+    expect(email.html).toContain(">Highest price</div>");
+    expect(email.html).toContain("₹13,000");
+    expect(email.html).toContain("Noticed on");
     expect(email.html).not.toContain("<watch>");
+  });
+
+  it("omits unsafe image URLs and escapes store labels", () => {
+    const email = buildAlertEmail({
+      ...baseInput,
+      imageUrl: "javascript:alert(1)",
+      storeLabel: "Amazon <img src=x>"
+    });
+
+    expect(email.html).not.toContain("javascript:alert");
+    expect(email.html).not.toContain("<img src=x>");
+    expect(email.html).toContain("Amazon &lt;img src=x&gt;");
+
+    const relative = buildAlertEmail({ ...baseInput, imageUrl: "//cdn.store/p.jpg" });
+    expect(relative.html).toContain('src="https://cdn.store/p.jpg"');
   });
 
   it("builds a target-crossing email", () => {
