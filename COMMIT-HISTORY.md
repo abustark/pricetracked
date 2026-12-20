@@ -7,8 +7,29 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.6`** (current head is `2.2.5` — see below)
+> - **`main` → `2.2.7`** (current head is `2.2.6` — see below)
 
+
+### 2.2.6 - add automatic low-price email alerts
+
+- **Date**: 2026-12-20
+- **Why**: owner asked for automatic email reminders when a tracked product drops to a genuinely low price (e.g. Casio GBD-200 around ₹12–13k normal → ~₹10k or lower) together with a clear mathematical definition of "low enough to email".
+- **Changes**:
+  - `lib/deal-alerts.ts` (new): exact low-price math over genuine `direct`/`proxy` observations from the last 90 days — normal tracked price = 75th percentile once ≥5 observations span ≥7 days, else the highest observed genuine price; low zone = current price ≤ `floor(baseline × (1 − drop%))` with default `drop = 20%`; re-arm once price ≥ `ceil(baseline × (1 − (drop − 5)%))` (5-point hysteresis); `ALERT_LOW_DROP_PERCENT` clamped 5–80 (invalid/empty → 20). One email per low-price episode.
+  - `lib/preferences.ts` (new) + `lib/db.ts`: per-account `user_preferences` document storing the Google account email and `emailAlertsEnabled` toggle (default on; guests none), unique `{userId}` index; `ensureUserEmail()` syncs the email best-effort from session on home, claim, track/update, settings, alerts and product views (cron scans have no session).
+  - `lib/email.ts` (new): Resend HTTP API delivery (`RESEND_API_KEY`, optional `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `APP_BASE_URL`), plain-text + HTML email builder for target and automatic low-price alerts, 10s timeout, outcome (`sent`/`failed`/`disabled`/`unconfigured`/`no_recipient`) logged without addresses; `isEmailConfigured()` for honest UI state.
+  - `lib/scanner.ts`: automatic low-price evaluation only for signed-in non-guest products with **no target price set** (any target, active or paused, suppresses auto-low so pausing silences all alerts and the two rules never double-email); event persisted before hysteresis advances (failed insert retries next scan); re-arms on recovery; emails sent best-effort after persistence with outcome stored on the event.
+  - `lib/alerts.ts` + `lib/types.ts`: `recordAlertEvent()` returns `{recorded, eventId}`, `updateAlertEmailStatus()`, extended `alert_events` with `kind` (`target`/`auto_low`), `baseline`, `dropPercent`, `emailStatus`, `emailedAt`; `AlertEventView` exposes them; DB unique index kept for existing callers.
+  - `app/api/preferences/route.ts` (new): `GET` email-alert preferences + `PATCH { emailAlertsEnabled }` for signed-in accounts.
+  - `app/api/products/route.ts`, `app/api/products/[id]/route.ts`, `app/api/claim/route.ts`, `app/page.tsx`: sync account email; clearing a target unsets `autoLowAlertReached` so automatic low-price alerts resume fresh.
+  - `app/settings/page.tsx` + `components/SettingsPanel.tsx`: email reminders panel with account email, on/off toggle, exact math explanation, and honest "delivery not configured" state when `RESEND_API_KEY` is absent.
+  - `app/products/[id]/page.tsx` + `components/TargetPriceAlert.tsx`: product-page automatic baseline/threshold explainer, target-set/paused copy, honest email delivery/configuration status.
+  - `components/AlertsPanel.tsx`, `app/alerts/page.tsx`, `app/api/alerts/route.ts`, `app/privacy/page.tsx`, `lib/guest.ts`: show auto-low vs target events with baseline/drop/threshold, `Emailed`/`Email failed` status, updated empty/copy/privacy wording.
+  - `app/globals.css`: `.settings-wide`, `.email-rule`, `.target-auto-note` styles matching the restored warm/teal UI.
+  - Tests (new, 25): `tests/deal-alerts.test.ts` (12 — percentile, P75/max fallback, 90-day window, thresholds, hysteresis, env clamp), `tests/alert-email.test.ts` (7 — email bodies/escaping, unconfigured, recipient/enable/override/error paths), `tests/auto-low-alerts.test.ts` (6 — scanner trigger, hysteresis, re-arm, target-set suppression active+paused, target event path, guest exclusion). Total now 24 suites / 229 tests.
+  - Docs: `README.md`, `OWNER-DECISIONS.md` §4 revised, `PROJECT-INFO.md`, `.env.example` — documented exact low-price math, Resend free-tier setup, API/preferences/data model, version and reconciled counts (`2.2.6`, 115 tracked files, 13 API route files / 20 handlers, 21 lib modules, 4 collections / 8 indexes).
+  - `package.json`: version `2.2.6`.
+- **Verification**: local gates not run this turn per repo rule 2 — push triggers CI (`lint`, `typecheck`, `test`, `build`, Playwright smoke) and the Vercel deploy. **Owner action needed for live email delivery**: create a free Resend API key and configure `RESEND_API_KEY` (plus optional `ALERT_EMAIL_FROM` / `ALERT_EMAIL_TO` / `APP_BASE_URL`) on Vercel project `price-trail`; without it alerts stay in-app and events record `unconfigured`.
 
 ### 2.2.5 - scraper proxy fallback chain
 

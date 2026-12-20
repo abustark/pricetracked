@@ -27,6 +27,11 @@ export type ProductDocument = {
   targetPrice?: number;
   targetPriceReached?: boolean;
   targetAlertEnabled?: boolean;
+  /** Hysteresis state for the automatic low-price email alert: true once a
+   * low-price alert has fired for the current episode, reset when the price
+   * recovers to the re-arm threshold. Only maintained for accounts with an
+   * email (guests never receive alerts). */
+  autoLowAlertReached?: boolean;
   lastError?: string;
   createdAt: Date;
   updatedAt: Date;
@@ -88,17 +93,36 @@ export type BuyAdvice = {
   limitedHistory?: boolean;
 };
 
-/** In-app target-price alert event. Created only when a genuine scan observes
- * the price crossing from above the target to at-or-below it while the alert
- * is enabled. In-app only — there is no email/push delivery. */
+export type AlertEventKind = "target" | "auto_low";
+
+export type AlertEmailStatus =
+  | "sent"
+  | "failed"
+  | "disabled"
+  | "unconfigured"
+  | "no_recipient";
+
+/** Price alert event. Created only when a genuine scan observes a price
+ * crossing the user's target or dropping below the automatic low-price
+ * threshold. Emails are sent best-effort and the delivery outcome is stored
+ * for honest UI copy; the in-app event is always kept. */
 export type AlertEventDocument = {
   _id?: ObjectId;
   productId: ObjectId;
   userId: string;
+  /** Missing on legacy events = "target". */
+  kind?: AlertEventKind;
+  /** Manual target, or the computed low-price threshold for `auto_low`. */
   target: number;
+  /** Normal tracked price used by the automatic low-price rule. */
+  baseline?: number;
+  /** Actual percentage below the baseline at the crossing. */
+  dropPercent?: number;
   observedPrice: number;
   currency: string;
   observedAt: Date;
+  emailStatus?: AlertEmailStatus;
+  emailedAt?: Date;
   readAt?: Date;
   createdAt: Date;
 };
@@ -109,10 +133,14 @@ export type AlertEventView = {
   productId: string;
   productTitle: string;
   productStoreLabel?: string;
+  kind: AlertEventKind;
   target: number;
+  baseline?: number;
+  dropPercent?: number;
   observedPrice: number;
   currency: string;
   observedAt: string;
+  emailStatus?: AlertEmailStatus;
   read: boolean;
 };
 

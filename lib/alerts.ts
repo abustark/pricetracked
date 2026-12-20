@@ -1,40 +1,56 @@
 import { ObjectId } from "mongodb";
 import { getDb } from "@/lib/db";
 import { isGuestId } from "@/lib/guest";
-import type { AlertEventDocument, AlertEventView, ProductDocument } from "@/lib/types";
+import type {
+  AlertEmailStatus,
+  AlertEventDocument,
+  AlertEventKind,
+  AlertEventView,
+  ProductDocument
+} from "@/lib/types";
 
-/**
- * Create an in-app alert event for a target-price crossing. Callers must only
- * invoke this on a genuine successful observation (`direct`/`proxy` scan) when
- * the price crossed from above the target to at-or-below it while the alert is
- * enabled — the transition state on the product (`targetPriceReached`) is the
- * dedupe mechanism, so repeated below-target scans never create new events.
- * Guests are skipped: they have no cross-device alert surface.
- *
- * Returns whether the crossing was durably recorded: `true` when the event was
- * inserted, was already recorded (duplicate), or is not applicable (guest /
- * no owner — the caller may then advance the reached state). Returns `false`
- * only when the insert genuinely failed, so the caller can hold the reached
- * state back and retry the crossing on the next scan instead of losing the
- * event permanently.
- */
-export async function createAlertEvent(input: {
+export type AlertEventInput = {
   productId: ObjectId;
   userId?: string;
+  kind?: AlertEventKind;
   target: number;
+  baseline?: number;
+  dropPercent?: number;
   observedPrice: number;
   currency: string;
   observedAt: Date;
-}): Promise<boolean> {
+};
+
+/**
+ * Create an alert event for a genuine observation. Callers must only invoke
+ * this on a real successful observation (`direct`/`proxy` scan) on a genuine
+ * crossing / newly-low price — the transition state on the product is the
+ * dedupe mechanism, so repeated in-zone scans never create new events.
+ * Guests are skipped: they have no cross-device alert surface and no email.
+ *
+ * Returns `{ recorded: true }` when the event was inserted, was already
+ * recorded (duplicate), or is not applicable (guest / no owner). Returns
+ * `{ recorded: false }` only when the insert genuinely failed, so the caller
+ * can hold the transition state back and retry on the next scan instead of
+ * losing the alert permanently.
+ */
+export async function recordAlertEvent(
+  input: AlertEventInput
+): Promise<{ recorded: boolean; eventId?: ObjectId }> {
   // Guests have no alert surface (and their products are migrated on sign-in
   // without alert events) — never store events for a guest id.
-  if (!input.userId || isGuestId(input.userId)) return true;
+  if (!input.userId || isGuestId(input.userId)) return { recorded: true };
 
   const db = await getDb();
+  const eventId = new ObjectId();
   const event: AlertEventDocument = {
+    _id: eventId,
     productId: input.productId,
     userId: input.userId,
+    kind: input.kind || "target",
     target: input.target,
+    baseline: input.baseline,
+    dropPercent: input.dropPercent,
     observedPrice: input.observedPrice,
     currency: input.currency,
     observedAt: input.observedAt,
@@ -43,7 +59,7 @@ export async function createAlertEvent(input: {
 
   try {
     await db.collection<AlertEventDocument>("alert_events").insertOne(event);
-    return true;
+    return { recorded: true, eventId };
   } catch (error) {
     // Unique index {productId, target, observedAt} — a duplicate insert for the
     // same scan (e.g. an unlikely concurrent double-fire) is a no-op. Any other
@@ -51,9 +67,39 @@ export async function createAlertEvent(input: {
     // scan that produced it, and user data is never logged. The caller uses the
     // false return to retry the crossing instead of advancing the reached state.
     const code = (error as { code?: number })?.code;
-    if (code === 11000) return true;
+    if (code === 11000) return { recorded: true };
     console.warn("[alerts] alert event insert failed", code ?? "unknown");
-    return false;
+    return { recorded: false };
+  }
+}
+
+/** Boolean wrapper kept for existing callers/tests. */
+export async function createAlertEvent(input: AlertEventInput): Promise<boolean> {
+  return (await recordAlertEvent(input)).recorded;
+}
+
+/**
+ * Best-effort record of the email delivery outcome on an alert event. Never
+ * throws into the scan that produced the alert.
+ */
+export async function updateAlertEmailStatus(
+  eventId: ObjectId | undefined,
+  status: AlertEmailStatus
+): Promise<void> {
+  if (!eventId) return;
+  try {
+    const db = await getDb();
+    const set: Record<string, unknown> = { emailStatus: status };
+    // `emailedAt` means a delivery was actually attempted, not merely skipped.
+    if (status === "sent" || status === "failed") set.emailedAt = new Date();
+    await db
+      .collection<AlertEventDocument>("alert_events")
+      .updateOne({ _id: eventId }, { $set: set });
+  } catch (error) {
+    console.warn(
+      "[alerts] alert email status update failed",
+      (error as { code?: number })?.code ?? "unknown"
+    );
   }
 }
 
@@ -84,10 +130,14 @@ export async function loadAlertEvents(userId: string, limit = 20): Promise<Alert
     productId: event.productId.toString(),
     productTitle: productMeta.get(event.productId.toString())?.title || "Tracked product",
     productStoreLabel: productMeta.get(event.productId.toString())?.storeLabel,
+    kind: event.kind || "target",
     target: event.target,
+    baseline: event.baseline,
+    dropPercent: event.dropPercent,
     observedPrice: event.observedPrice,
     currency: event.currency,
     observedAt: event.observedAt.toISOString(),
+    emailStatus: event.emailStatus,
     read: event.readAt != null
   }));
 }

@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { sanitizeErrorMessage } from "@/lib/errors";
+import { ensureUserEmail } from "@/lib/preferences";
 import { enforceRateLimit } from "@/lib/rate-limit";
 import {
   claimGuestProducts,
@@ -26,6 +27,10 @@ export async function POST(request: Request) {
   if (!viewer.guestId) {
     return NextResponse.json({ status: "none", claimed: 0, merged: 0 });
   }
+
+  // Capture the Google account email before the claimed products start
+  // scanning under the account, so future cron alerts have a recipient.
+  await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
 
   const result = await claimGuestProducts(viewer.userId, viewer.guestId);
   const response = NextResponse.json(

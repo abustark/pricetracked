@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { loadAlertEvents } from "@/lib/alerts";
+import { ensureUserEmail } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
 import { queryWatchlist, watchlistSummary } from "@/lib/watchlist";
 import type { ProductStatus } from "@/lib/watchlist";
@@ -39,6 +40,12 @@ export default async function Home({ searchParams }: Props) {
     page,
     limit: 20
   };
+
+  // Keep the stored account email fresh so cron scans can email alerts even
+  // for signed-in users who only browse the watchlist.
+  if (signedIn && userId) {
+    await ensureUserEmail(userId, viewer.session?.user?.email);
+  }
 
   let products: WatchlistProduct[] = [];
   let total = 0;

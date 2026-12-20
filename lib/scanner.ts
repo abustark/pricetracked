@@ -1,6 +1,15 @@
-import { ObjectId } from "mongodb";
+import { ObjectId, type Db } from "mongodb";
 import { getDb } from "@/lib/db";
-import { createAlertEvent, shouldCreateAlertEvent } from "@/lib/alerts";
+import { recordAlertEvent, shouldCreateAlertEvent, updateAlertEmailStatus } from "@/lib/alerts";
+import { OBSERVED_SOURCES } from "@/lib/analytics";
+import {
+  BASELINE_SAMPLE_LIMIT,
+  computeNormalPrice,
+  evaluateLowPriceAlert,
+  getLowDropPercent
+} from "@/lib/deal-alerts";
+import { sendAlertEmail, type AlertEmailInput } from "@/lib/email";
+import { isGuestId } from "@/lib/guest";
 import { logEvent } from "@/lib/log";
 import {
   DEFAULT_SCAN_EVERY_HOURS,
@@ -152,16 +161,74 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     nowReached: priceAtOrBelowTarget
   });
 
+  // Automatic low-price detection uses genuine prior observations only (the
+  // current observation is inserted below, so it can never move its own
+  // baseline). It runs for signed-in products with no target price set — an
+  // explicit target (active or paused) suppresses the automatic rule so the
+  // two rules never double-email and pausing silences every alert.
+  const autoLowEligible =
+    existing != null &&
+    Boolean(existing.userId) &&
+    !isGuestId(existing.userId) &&
+    existing.targetPrice == null;
+  const priorSamples =
+    autoLowEligible || crossedToTarget ? await loadObservedPricePoints(db, productId) : [];
+  const dropPercent = getLowDropPercent();
+  const normalPrice = computeNormalPrice(priorSamples, {
+    now,
+    currentPrice: snapshot.price,
+    dropPercent
+  });
+  const autoLow = autoLowEligible
+    ? evaluateLowPriceAlert({
+        samples: priorSamples,
+        currentPrice: snapshot.price,
+        previouslyReached: existing?.autoLowAlertReached === true,
+        dropPercent,
+        now
+      })
+    : null;
+  const autoLowTriggered = autoLow?.shouldTrigger === true && autoLow.lowThreshold != null;
+
   let alertPersisted = true;
+  let targetEventId: ObjectId | undefined;
   if (crossedToTarget && existing?.targetPrice != null) {
-    alertPersisted = await createAlertEvent({
+    const recorded = await recordAlertEvent({
       productId,
       userId: existing.userId,
+      kind: "target",
       target: existing.targetPrice,
+      baseline: normalPrice.baseline,
+      dropPercent: normalPrice.actualDropPercent,
       observedPrice: snapshot.price,
       currency: snapshot.currency,
       observedAt: now
     });
+    alertPersisted = recorded.recorded;
+    targetEventId = recorded.eventId;
+  }
+
+  let autoLowReached = existing?.autoLowAlertReached;
+  let autoLowEventId: ObjectId | undefined;
+  if (autoLowTriggered && autoLow?.lowThreshold != null) {
+    const recorded = await recordAlertEvent({
+      productId,
+      userId: existing?.userId,
+      kind: "auto_low",
+      target: autoLow.lowThreshold,
+      baseline: autoLow.baseline,
+      dropPercent: autoLow.actualDropPercent,
+      observedPrice: snapshot.price,
+      currency: snapshot.currency,
+      observedAt: now
+    });
+    autoLowEventId = recorded.eventId;
+    // Only advance the hysteresis state when the event was durably recorded;
+    // a failed insert retries on the next genuine scan.
+    autoLowReached = recorded.recorded ? true : existing?.autoLowAlertReached === true;
+  } else if (autoLowEligible && autoLow?.isRearmed) {
+    // Price recovered near normal — re-arm so a later drop can alert again.
+    autoLowReached = false;
   }
 
   const targetPriceReached = crossedToTarget
@@ -191,6 +258,7 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     targetPrice: existing?.targetPrice,
     targetPriceReached,
     targetAlertEnabled: existing?.targetAlertEnabled,
+    autoLowAlertReached: autoLowReached,
     updatedAt: now
   };
 
@@ -218,11 +286,86 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     createdAt: now
   });
 
+  // Email reminders are best-effort and after persistence: the in-app event is
+  // already saved, and a delivery failure is recorded on the event without
+  // failing the scan.
+  const storeLabel = getStoreLabel(store, canonicalUrl, existing?.storeLabel);
+  const pendingEmails: Array<{ eventId?: ObjectId; input: AlertEmailInput }> = [];
+  if (targetEventId && existing?.userId && existing.targetPrice != null) {
+    pendingEmails.push({
+      eventId: targetEventId,
+      input: {
+        userId: existing.userId,
+        kind: "target",
+        productId: productId.toString(),
+        productTitle: snapshot.title,
+        productUrl: canonicalUrl,
+        storeLabel,
+        observedPrice: snapshot.price,
+        currency: snapshot.currency,
+        target: existing.targetPrice,
+        baseline: normalPrice.baseline,
+        dropPercent: normalPrice.actualDropPercent,
+        observedAt: now
+      }
+    });
+  }
+  if (autoLowEventId && existing?.userId && autoLow?.lowThreshold != null) {
+    pendingEmails.push({
+      eventId: autoLowEventId,
+      input: {
+        userId: existing.userId,
+        kind: "auto_low",
+        productId: productId.toString(),
+        productTitle: snapshot.title,
+        productUrl: canonicalUrl,
+        storeLabel,
+        observedPrice: snapshot.price,
+        currency: snapshot.currency,
+        target: autoLow.lowThreshold,
+        baseline: autoLow.baseline,
+        dropPercent: autoLow.actualDropPercent,
+        observedAt: now
+      }
+    });
+  }
+  for (const pending of pendingEmails) {
+    const status = await sendAlertEmail(pending.input);
+    await updateAlertEmailStatus(pending.eventId, status);
+  }
+
   return {
     _id: productId,
     createdAt: existing?.createdAt || now,
     ...productUpdate
   };
+}
+
+/**
+ * Genuine prior observations for low-price baseline math. Missing/failed reads
+ * return an empty list, which simply means no automatic alert this scan.
+ */
+async function loadObservedPricePoints(db: Db, productId: ObjectId) {
+  try {
+    const samples = await db
+      .collection<PriceSampleDocument>("price_samples")
+      .find({ productId, source: { $in: [...OBSERVED_SOURCES] } })
+      .sort({ capturedAt: -1 })
+      .limit(BASELINE_SAMPLE_LIMIT)
+      .toArray();
+
+    return samples
+      .filter(
+        (sample) =>
+          Number.isFinite(sample.price) &&
+          sample.price > 0 &&
+          sample.capturedAt instanceof Date &&
+          !Number.isNaN(sample.capturedAt.getTime())
+      )
+      .map((sample) => ({ price: sample.price, capturedAt: sample.capturedAt }));
+  } catch {
+    return [];
+  }
 }
 
 export type DueScanOutcome = {

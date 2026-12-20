@@ -4,8 +4,11 @@ import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
 import { notFound } from "next/navigation";
 import { calculatePriceStats, isObservedSample } from "@/lib/analytics";
+import { computeNormalPrice, getLowDropPercent } from "@/lib/deal-alerts";
+import { isEmailConfigured } from "@/lib/email";
 import { getDb } from "@/lib/db";
 import { getFullRangeSummary, getLatestSamples } from "@/lib/history";
+import { ensureUserEmail, getUserEmailPreferences } from "@/lib/preferences";
 import { getEffectiveScanEveryHours } from "@/lib/schedule";
 import { getViewer } from "@/lib/viewer";
 import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
@@ -97,6 +100,45 @@ export default async function ProductPage({ params }: Props) {
   const currentPriceDrop = stats.current && stats.highest ? stats.highest.price - stats.current.price : 0;
   const isAtLowest = samples.length > 1 && stats.current?.price === stats.lowest?.price;
 
+  // Automatic low-price baseline: same math as the scanner (prior genuine
+  // observations only — the current observation is excluded so a drop cannot
+  // move its own baseline).
+  const dropPercent = getLowDropPercent();
+  const priorPoints = samples
+    .slice(0, Math.max(0, samples.length - 1))
+    .map((sample) => ({ price: sample.price, capturedAt: sample.capturedAt }));
+  const normalPrice = computeNormalPrice(priorPoints, {
+    now: new Date(),
+    currentPrice: product.lastPrice,
+    dropPercent
+  });
+  const autoLow = {
+    dropPercent,
+    baseline: normalPrice.baseline,
+    lowThreshold: normalPrice.lowThreshold,
+    source: normalPrice.source,
+    sampleCount: normalPrice.sampleCount,
+    spanDays: Math.round(normalPrice.spanDays),
+    isLow:
+      normalPrice.lowThreshold != null && product.lastPrice != null
+        ? product.lastPrice <= normalPrice.lowThreshold
+        : false,
+    actualDropPercent: normalPrice.actualDropPercent
+  };
+
+  let emailAlertsEnabled = true;
+  let emailAddress: string | undefined = viewer.session?.user?.email || undefined;
+  if (viewer.signedIn && viewer.userId) {
+    await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
+    try {
+      const preferences = await getUserEmailPreferences(viewer.userId);
+      emailAlertsEnabled = preferences.emailAlertsEnabled;
+      emailAddress = preferences.email || emailAddress;
+    } catch {
+      // Keep defaults if preferences cannot be read right now.
+    }
+  }
+
   return (
     <main className="shell" id="main-content">
       <header className="topbar">
@@ -166,6 +208,10 @@ export default async function ProductPage({ params }: Props) {
         initialTargetAlertEnabled={product.targetAlertEnabled}
         lowestPrice={stats.lowest?.price}
         mrp={product.mrp}
+        autoLow={autoLow}
+        emailAlertsEnabled={emailAlertsEnabled}
+        emailAddress={emailAddress}
+        emailDeliveryConfigured={isEmailConfigured()}
       />
 
       <section className="grid stats-grid" aria-label="Price statistics" data-reveal>

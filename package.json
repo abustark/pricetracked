@@ -1,6 +1,6 @@
 {
   "name": "pricetracked",
-  "version": "2.2.5",
+  "version": "2.2.6",
   "private": true,
   "description": "PriceTracked — ecommerce price tracker with multi-store adapters, genuine observed price history, in-app target alerts and daily Vercel Cron rescans.",
   "license": "MIT",

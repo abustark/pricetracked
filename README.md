@@ -10,7 +10,7 @@
 > **Live demo:** https://pricetracked.vercel.app/  
 > **Repo:** https://github.com/abustark/pricetracked
 
-PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get in-app target-price alerts (inline plus a standalone history page), a searchable watchlist with rescan/pause/remove actions, and appearance/account settings.
+PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get target-price and automatic low-price alerts (in-app history plus best-effort email reminders), a searchable watchlist with rescan/pause/remove actions, and appearance/email/account settings.
 
 Paste one product URL to record price snapshots over time and report:
 
@@ -72,7 +72,7 @@ GOOGLE_CLIENT_ID=your-google-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
 
-Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s) and the `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes).
+Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s), `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes), and the alert-email settings `RESEND_API_KEY`, `ALERT_EMAIL_FROM` (optional verified sender), `ALERT_EMAIL_TO` (optional fixed recipient), `APP_BASE_URL` (optional links base), `ALERT_LOW_DROP_PERCENT` (default 20, range 5–80) documented under [Target Price Alerts & Email Reminders](#target-price-alerts--email-reminders).
 
 Open `http://localhost:3010`, paste a product URL, and the app will scan and save the first price sample. Signed-out visitors keep a private watchlist in their browser; sign in with Google before tracking if you need access across devices.
 
@@ -81,11 +81,11 @@ Open `http://localhost:3010`, paste a product URL, and the app will scan and sav
 Unit tests use **Vitest** (`vitest.config.mts`) and never touch the network, DNS or MongoDB — `fetch`, `node:dns/promises` and the database are mocked, and only fixture HTML is parsed.
 
 ```bash
-bun run test          # single run (21 suites / 194 unit tests)
+bun run test          # single run (24 suites / 229 unit tests)
 bun run test:watch
 ```
 
-Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, **mobile share-link extraction / app-link resolution**, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings and **alert durability**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
+Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, **mobile share-link extraction / app-link resolution**, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings, **alert durability**, **automatic low-price math and scanner hysteresis**, **alert email building/delivery**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
 **Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, standalone `/alerts` and `/settings` pages, legal pages and real HTTP 404s for bad product ids and unknown routes.
 
@@ -164,7 +164,7 @@ Defaults are **20 requests per 60 seconds per IP** (`RATE_LIMIT_MAX`, `RATE_LIMI
 
 ## Observability
 
-Operational events are emitted as single-line JSON (`lib/log.ts`) so Vercel log drains can parse them: `scan_ok` (store, source, attempts, duration), `scan_failed` (store, duration, short reason) and `cron_scan_summary` (scanned/ok/failed/skipped, duration, schedule). Events never include URLs, cookies, tokens, emails, names or user ids.
+Operational events are emitted as single-line JSON (`lib/log.ts`) so Vercel log drains can parse them: `scan_ok` (store, source, attempts, duration), `scan_failed` (store, duration, short reason), `alert_email` (kind, result/status only) and `cron_scan_summary` (scanned/ok/failed/skipped, duration, schedule). Events never include URLs, cookies, tokens, emails, names or user ids.
 
 Readiness is exposed at `GET /api/health`: it pings MongoDB and returns `200 {status:"ok",db:"up",...}` or `503 {status:"degraded",db:"down",...}`. The response contains no secrets, connection strings or error details and is sent with `cache-control: no-store`.
 
@@ -188,16 +188,28 @@ node scripts/migrate-synthetic-history.mjs --restore=backup-synthetic-history-<t
 
 The script only deletes records whose `source` is `historical` or `mrp-baseline` (with a positive numeric price and a past `capturedAt`); `direct`/`proxy` observations are never touched. It is idempotent — re-running `--execute` after success deletes 0 documents. Requires `MONGODB_URI` (and optionally `MONGODB_DB`, default `price_tracker`).
 
-## Target Price Alerts
+## Target Price Alerts & Email Reminders
 
-Target-price alerts are **in-app only**. There is no email or push delivery, and nothing in the UI claims otherwise.
+Alerts are shown in the app and — when `RESEND_API_KEY` is configured and the signed-in account has email reminders on (default) — emailed to the account's Google email. Push notifications are not implemented.
+
+**Email setup (free tier):** create a Resend API key and set `RESEND_API_KEY` (optionally `ALERT_EMAIL_FROM` for a verified sender, `ALERT_EMAIL_TO` to route every alert to one address, `APP_BASE_URL` for links). Without `RESEND_API_KEY`, alert emails are skipped as `unconfigured`; in-app alerts still work. The account email is stored at sign-in/home, watchlist claim, track, update, settings, alerts and product view because cron scans run without a session. Guests never receive alerts or email. Email delivery is best-effort: the alert event is persisted first, failures never fail a scan, and the outcome (`sent`, `failed`, `disabled`, `unconfigured`, `no_recipient`) is recorded on the event. Turn reminders off in `/settings`.
+
+**Automatic low-price rule (exact math):**
+
+- **Normal tracked price (baseline):** from genuine `direct`/`proxy` observations in the last 90 days, the **75th percentile** once there are at least **5 observations spanning 7+ days**; before that, the **highest genuine observed price**.
+- **Low zone:** current genuine price ≤ `floor(baseline × (1 − drop%))`, with `drop = 20%` by default (`ALERT_LOW_DROP_PERCENT` can be set 5–80, e.g. 25 or 30).
+- **One email per episode:** after firing, the alert stays disarmed until the price recovers to ≥ `ceil(baseline × (1 − (drop − 5)%))` (15% below normal by default). Sitting low never re-emails. The disarmed state is `autoLowAlertReached` on the product, and a failed alert insert holds it back so the next genuine scan retries.
+- **Example (Casio GBD-200):** tracked around ₹12,500 normal → low zone starts at ₹10,000 (20% below); ₹9,800 or ₹6,000 emails once; if it stays at ₹10,000 it stays disarmed until price recovers to about ₹10,625.
+- Products with a **target price set** (active or paused) follow the target rule instead (no double emails); pausing a target suppresses all email alerts for that product, and clearing the target re-enables automatic low-price emails.
+
+**Target-price alerts:**
 
 - Each product can have one target price plus an enabled/paused state (`targetPrice`, `targetAlertEnabled`).
 - A scan creates an alert event **only** when a genuine `direct`/`proxy` observation crosses the price from above the target to at-or-below it, **and** the alert is enabled. Repeated scans below the target never create duplicates — the product's `targetPriceReached` transition state is the idempotency guard, backed by a unique `{productId, target, observedAt}` index.
 - **Durability:** the crossing event is persisted *before* the reached state advances. If the alert insert fails, `targetPriceReached` stays `false` and the next genuine scan retries the crossing (the event insert is idempotent) instead of losing the alert permanently.
 - Setting a target while the current price is already at or below it shows the reached state immediately (with copy explaining the price was already below the target); it does not fabricate a crossing event.
-- Pausing keeps the target and price tracking but suppresses new alert events until resumed.
-- The watchlist shows a compact alert history (`AlertsPanel`), and the standalone `/alerts` page shows the same in-app-only history: each event links to its product, can be marked read or dismissed, and can be bulk-marked read. Deleting a product deletes its alert events. Signed-out/guest tracking has no alert history surface.
+- Pausing keeps the target and price tracking but suppresses new alerts until resumed.
+- The watchlist shows a compact alert history (`AlertsPanel`), and the standalone `/alerts` page shows the same history: each event links to its product, can be marked read or dismissed, shows whether an email was sent or failed, and can be bulk-marked read. Deleting a product deletes its alert events. Signed-out/guest tracking has no alert history surface.
 
 ## Parsing, History & Honest Labels
 
@@ -336,12 +348,14 @@ Readiness check:
 GET /api/health
 ```
 
-In-app alerts (signed-in users only):
+In-app + email alerts (signed-in users only):
 
 ```http
 GET    /api/alerts                 # list the user's alert events
 PATCH  /api/alerts                 # {"id": "..."} or {"all": true} to mark read
 DELETE /api/alerts?id=<alertId>    # dismiss one alert
+GET    /api/preferences            # email reminder preference + stored account email
+PATCH  /api/preferences            # {"emailAlertsEnabled": true|false}
 ```
 
 ## Data Model
@@ -354,6 +368,7 @@ DELETE /api/alerts?id=<alertId>    # dismiss one alert
 - last price and scan metadata
 - scan interval, next scan time, last attempt, failure count and scan lock
 - optional target price, reached state and alert enabled state
+- automatic low-price hysteresis state (`autoLowAlertReached`)
 
 `price_samples`
 
@@ -366,9 +381,15 @@ DELETE /api/alerts?id=<alertId>    # dismiss one alert
 `alert_events`
 
 - product id and owning user id
-- target and observed price/currency
-- observation time and read state
+- kind: `target` or `auto_low`
+- target/threshold, baseline normal price, drop percentage, observed price/currency
+- observation time, read state and email delivery outcome (`emailStatus`, `emailedAt`)
 - removed automatically when the product (or its owner's account data) is deleted
+
+`user_preferences`
+
+- user id and stored Google account email
+- `emailAlertsEnabled` toggle (default on; guests have no record)
 
 ## Legal and Operational Notes
 

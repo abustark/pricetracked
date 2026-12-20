@@ -3,8 +3,8 @@
  * (`pricetracked-guest-id`, see `lib/viewer.ts`). Account ids come from the
  * auth provider (Google `sub`, numeric) and never match this pattern.
  *
- * Guests have no cross-device alert surface, so in-app alert events are only
- * created for account ids — never for guest ids.
+ * Guests have no cross-device alert surface and no account email, so alert
+ * events and email reminders are only created for account ids — never guests.
  */
 const GUEST_ID_PATTERN = /^[0-9a-f-]{36}$/i;
 

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { loadAlertEvents } from "@/lib/alerts";
+import { ensureUserEmail } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
 import type { AlertEventView } from "@/lib/types";
 import { AlertsPanel } from "@/components/AlertsPanel";
@@ -14,7 +15,7 @@ export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
   title: "Alerts - PriceTracked",
-  description: "Your in-app target-price alerts on genuine observed price crossings."
+  description: "Your target-price and automatic low-price alerts on genuine observed prices."
 };
 
 export default async function AlertsPage() {
@@ -23,6 +24,7 @@ export default async function AlertsPage() {
   let alerts: AlertEventView[] = [];
   let failed = false;
   if (viewer.signedIn && viewer.userId) {
+    await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
     try {
       alerts = await loadAlertEvents(viewer.userId, 50);
     } catch {
@@ -50,11 +52,12 @@ export default async function AlertsPage() {
       </header>
 
       <article className="legal-page">
-        <p className="eyebrow">In-app</p>
+        <p className="eyebrow">Alerts</p>
         <h1>Alerts</h1>
         <p>
-          Target-price alerts fire only when a genuine observed price crosses at or below your target.
-          There is no email or push delivery.
+          Target-price and automatic low-price alerts fire only when a genuine scan observes the
+          price (never from estimated or synthetic history). Email reminders go to your Google
+          account email by default — turn them on or off in <Link href="/settings">Settings</Link>.
         </p>
       </article>
 
@@ -72,7 +75,10 @@ export default async function AlertsPage() {
         <div className="empty-state">
           <div className="empty-icon"><Icon name="bell" size={21} /></div>
           <strong>No alerts yet.</strong>
-          <p>Set a target price on a product and any genuine price that reaches it will appear here.</p>
+          <p>
+            Set a target price, or wait for a genuine drop well below a product&apos;s normal
+            tracked price — alerts will appear here.
+          </p>
           <Link className="text-link" href="/#watchlist">Go to your watchlist ↑</Link>
         </div>
       ) : (

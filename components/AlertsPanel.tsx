@@ -10,9 +10,10 @@ type Props = {
 };
 
 /**
- * Compact in-app alert history for the watchlist. In-app only: nothing here
- * sends email or push notifications. Each event links to its product detail
- * page and can be marked read or dismissed.
+ * Compact price-alert history for the watchlist: manual target-price crosses
+ * and automatic low-price drops from genuine observations. Email reminders are
+ * best-effort (managed in Settings) and the delivery outcome is shown honestly.
+ * Each event links to its product detail page and can be marked read or dismissed.
  */
 export function AlertsPanel({ initialAlerts }: Props) {
   const [alerts, setAlerts] = useState<AlertEventView[]>(initialAlerts);
@@ -89,7 +90,10 @@ export function AlertsPanel({ initialAlerts }: Props) {
           </span>
           <div>
             <h3 id="alerts-heading">Price alerts</h3>
-            <p>In-app only — no email or push notifications.</p>
+            <p>
+              Target and automatic low-price alerts from genuine scans. Email reminders go to your
+              account email — manage them in <Link href="/settings">Settings</Link>.
+            </p>
           </div>
         </div>
         <div className="alerts-head-actions">
@@ -121,57 +125,82 @@ export function AlertsPanel({ initialAlerts }: Props) {
         <div className="alerts-empty">
           <Icon name="bell" size={18} />
           <p>
-            No alerts yet. Set a target price on a product and any price that reaches it will appear
-            here.
+            No alerts yet. Set a target price, or wait for a genuine drop well below a
+            product&apos;s normal tracked price — alerts will appear here.
           </p>
         </div>
       ) : (
         <ul className="alerts-list">
-          {alerts.map((alert) => (
-            <li className={`alert-item ${alert.read ? "read" : "unread"}`} key={alert.id}>
-              <Link
-                className="alert-item-main"
-                href={`/products/${alert.productId}`}
-                aria-label={`${alert.productTitle}: price ${formatMoney(alert.observedPrice, alert.currency)} reached your target of ${formatMoney(alert.target, alert.currency)}`}
-              >
-                <span className="alert-item-title">
-                  <span className="alert-item-dot" aria-hidden="true" />
-                  {alert.productTitle}
-                </span>
-                <span className="alert-item-meta">
-                  <strong>{formatMoney(alert.observedPrice, alert.currency)}</strong> met your target of{" "}
-                  {formatMoney(alert.target, alert.currency)}
-                  {alert.productStoreLabel ? ` · ${alert.productStoreLabel}` : ""}
-                </span>
-                <span className="alert-item-time" suppressHydrationWarning>
-                  {formatDate(alert.observedAt)}
-                  {alert.read ? "" : " · Unread"}
-                </span>
-              </Link>
-              <div className="alert-item-actions">
-                {!alert.read ? (
+          {alerts.map((alert) => {
+            const isAutoLow = alert.kind === "auto_low";
+            const observed = formatMoney(alert.observedPrice, alert.currency);
+            const baselineText =
+              alert.baseline != null ? ` of ${formatMoney(alert.baseline, alert.currency)}` : "";
+            const dropText = alert.dropPercent != null ? `${alert.dropPercent}% ` : "";
+            return (
+              <li className={`alert-item ${alert.read ? "read" : "unread"}`} key={alert.id}>
+                <Link
+                  className="alert-item-main"
+                  href={`/products/${alert.productId}`}
+                  aria-label={
+                    isAutoLow
+                      ? `${alert.productTitle}: price ${observed} is ${dropText}below its normal price${baselineText}, at or below the low-price threshold of ${formatMoney(alert.target, alert.currency)}`
+                      : `${alert.productTitle}: price ${observed} reached your target of ${formatMoney(alert.target, alert.currency)}`
+                  }
+                >
+                  <span className="alert-item-title">
+                    <span className="alert-item-dot" aria-hidden="true" />
+                    {alert.productTitle}
+                  </span>
+                  <span className="alert-item-meta">
+                    {isAutoLow ? (
+                      <>
+                        <strong>{observed}</strong> is {dropText}below its normal price
+                        {baselineText} · low threshold {formatMoney(alert.target, alert.currency)}
+                      </>
+                    ) : (
+                      <>
+                        <strong>{observed}</strong> met your target of{" "}
+                        {formatMoney(alert.target, alert.currency)}
+                      </>
+                    )}
+                    {alert.productStoreLabel ? ` · ${alert.productStoreLabel}` : ""}
+                  </span>
+                  <span className="alert-item-time" suppressHydrationWarning>
+                    {formatDate(alert.observedAt)}
+                    {alert.read ? "" : " · Unread"}
+                    {alert.emailStatus === "sent"
+                      ? " · Emailed"
+                      : alert.emailStatus === "failed"
+                      ? " · Email failed"
+                      : ""}
+                  </span>
+                </Link>
+                <div className="alert-item-actions">
+                  {!alert.read ? (
+                    <button
+                      type="button"
+                      className="alert-action"
+                      onClick={() => markRead(alert.id)}
+                      disabled={busyId === alert.id}
+                      aria-label={`Mark alert for ${alert.productTitle} as read`}
+                    >
+                      Mark read
+                    </button>
+                  ) : null}
                   <button
                     type="button"
-                    className="alert-action"
-                    onClick={() => markRead(alert.id)}
+                    className="alert-action dismiss"
+                    onClick={() => dismiss(alert.id)}
                     disabled={busyId === alert.id}
-                    aria-label={`Mark alert for ${alert.productTitle} as read`}
+                    aria-label={`Dismiss alert for ${alert.productTitle}`}
                   >
-                    Mark read
+                    Dismiss
                   </button>
-                ) : null}
-                <button
-                  type="button"
-                  className="alert-action dismiss"
-                  onClick={() => dismiss(alert.id)}
-                  disabled={busyId === alert.id}
-                  aria-label={`Dismiss alert for ${alert.productTitle}`}
-                >
-                  Dismiss
-                </button>
-              </div>
-            </li>
-          ))}
+                </div>
+              </li>
+            );
+          })}
         </ul>
       )}
     </section>

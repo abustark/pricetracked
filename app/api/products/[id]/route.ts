@@ -4,6 +4,7 @@ import { deleteAlertEventsForProduct } from "@/lib/alerts";
 import { calculatePriceStats } from "@/lib/analytics";
 import { getDb } from "@/lib/db";
 import { getFullRangeSummary, getLatestSamples } from "@/lib/history";
+import { ensureUserEmail } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
 import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
 
@@ -74,6 +75,9 @@ export async function PATCH(request: Request, { params }: Params) {
 
   const db = await getDb();
   const productId = new ObjectId(id);
+  if (viewer.signedIn) {
+    await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
+  }
   const product = await db.collection<ProductDocument>("products").findOne({
     _id: productId,
     userId: viewer.userId
@@ -99,6 +103,10 @@ export async function PATCH(request: Request, { params }: Params) {
     unsetFields.targetPrice = "";
     unsetFields.targetPriceReached = "";
     unsetFields.targetAlertEnabled = "";
+    // Clearing the target makes the product eligible for automatic low-price
+    // alerts again; reset the hysteresis state so the next low observation is
+    // evaluated fresh.
+    unsetFields.autoLowAlertReached = "";
   } else if (typeof body.targetPrice === "number" && body.targetPrice > 0) {
     updateFields.targetPrice = Math.round(body.targetPrice);
     updateFields.targetPriceReached =

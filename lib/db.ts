@@ -54,6 +54,7 @@ export async function ensureIndexes() {
     db.collection("alert_events").createIndex(
       { productId: 1, target: 1, observedAt: 1 },
       { unique: true }
-    )
+    ),
+    db.collection("user_preferences").createIndex({ userId: 1 }, { unique: true })
   ]);
 }

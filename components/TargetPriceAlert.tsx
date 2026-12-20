@@ -5,6 +5,17 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icons";
 
+type AutoLowInfo = {
+  dropPercent: number;
+  baseline?: number;
+  lowThreshold?: number;
+  source: "p75" | "max" | "none";
+  sampleCount: number;
+  spanDays: number;
+  isLow: boolean;
+  actualDropPercent?: number;
+};
+
 type Props = {
   productId: string;
   currentPrice?: number;
@@ -13,6 +24,10 @@ type Props = {
   initialTargetAlertEnabled?: boolean;
   lowestPrice?: number;
   mrp?: number;
+  autoLow?: AutoLowInfo;
+  emailAlertsEnabled?: boolean;
+  emailAddress?: string;
+  emailDeliveryConfigured?: boolean;
 };
 
 export function TargetPriceAlert({
@@ -22,7 +37,11 @@ export function TargetPriceAlert({
   initialTargetPrice,
   initialTargetAlertEnabled = true,
   lowestPrice,
-  mrp
+  mrp,
+  autoLow,
+  emailAlertsEnabled = true,
+  emailAddress,
+  emailDeliveryConfigured = true
 }: Props) {
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
@@ -146,7 +165,7 @@ export function TargetPriceAlert({
           </span>
           <div>
             <strong>Price Drop Alert</strong>
-            <p>Set a target to get an in-app alert when the price reaches it</p>
+            <p>Set a target, or let automatic low-price emails watch the normal price</p>
           </div>
         </div>
         {targetPrice && !isEditing ? (
@@ -186,7 +205,35 @@ export function TargetPriceAlert({
           <Icon name="bell" size={14} />
           <span>
             Alert paused. Your target of <strong>{formatCurrency(targetPrice)}</strong> is kept and
-            price tracking continues — no in-app alert will be created until you resume.
+            price tracking continues — no alert (in-app or email) will be created until you resume.
+          </span>
+        </div>
+      ) : null}
+
+      {autoLow ? (
+        <div className="target-auto-note" role="note">
+          <Icon name="bell" size={14} />
+          <span>
+            <strong>Automatic low-price email:</strong>{" "}
+            {emailAlertsEnabled
+              ? emailDeliveryConfigured
+                ? `on${emailAddress ? ` — goes to ${emailAddress}` : ""}.`
+                : "on in Settings, but email delivery isn't configured on this deployment yet — alerts stay in-app for now."
+              : "off in Settings — alerts stay in-app."}{" "}
+            {targetPrice
+              ? alertsEnabled
+                ? "Your target price is set, so the target rule below governs alerts; clear the target to use automatic low-price emails."
+                : "Your target alert is paused, so no target or automatic low-price emails fire until you resume or clear the target."
+              : autoLow.lowThreshold != null && autoLow.baseline != null
+              ? `Fires when a genuine scan is ${autoLow.dropPercent}% below the normal tracked price of ${formatCurrency(autoLow.baseline)} — at or below ${formatCurrency(autoLow.lowThreshold)}${
+                  autoLow.isLow ? " (current price is in the low zone)" : ""
+                }. Baseline: ${
+                  autoLow.source === "p75"
+                    ? `75th percentile of ${autoLow.sampleCount} observations over ${autoLow.spanDays} days`
+                    : `highest observed price so far (${autoLow.sampleCount} observation${autoLow.sampleCount === 1 ? "" : "s"})`
+                }. One email per low-price episode.`
+              : "Waiting for genuine observations before the normal price and low threshold are set."}{" "}
+            <Link href="/settings">Email settings</Link>
           </span>
         </div>
       ) : null}
@@ -204,10 +251,10 @@ export function TargetPriceAlert({
                 target of <strong>{formatCurrency(targetPrice)}</strong>!
               </p>
               <p className="target-reached-note">
-                This is an in-app alert only — no email or push notification is sent. When a scan
-                detects the price crossing your target, it is saved to your alert history on the
-                watchlist.{" "}
-                <Link href="/#alerts">View alert history</Link>
+                A scan that crosses your target saves the alert to your{" "}
+                <Link href="/#alerts">alert history</Link> and emails a reminder when email
+                alerts are on in <Link href="/settings">Settings</Link>
+                {emailDeliveryConfigured ? "." : " and delivery is configured."}
               </p>
             </div>
           ) : (

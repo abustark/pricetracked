@@ -28,19 +28,25 @@ export default function PrivacyPage() {
       <article className="legal-page">
         <p className="eyebrow">Legal</p>
         <h1>Privacy</h1>
-        <p className="legal-updated">Last updated 23 September 2026</p>
+        <p className="legal-updated">Last updated 20 December 2026</p>
 
         <p>What we store, in plain terms — no hidden fine print.</p>
 
         <h2>What we store</h2>
         <ul>
           <li>
-            <strong>Google sign-in:</strong> your account ID, name, email and photo — only to
-            attach your watchlist to your account.
+            <strong>Google sign-in:</strong> your account ID, name, email and photo — to attach
+            your watchlist to your account and, when email reminders are on, to email you
+            low-price and target alerts.
           </li>
           <li>
-            <strong>Your watchlist:</strong> the links, prices, alert targets and in-app alert
-            history you add, so they sync across your devices.
+            <strong>Your watchlist:</strong> the links, prices, alert targets and alert (and
+            email-delivery) history you add, so they sync across your devices.
+          </li>
+          <li>
+            <strong>Alert email:</strong> the Google account email you sign in with is stored with
+            your alert preference so scheduled scans can email you when a tracked price drops low.
+            Turn email reminders off in Settings at any time.
           </li>
           <li>
             <strong>Guest watchlists:</strong> kept in this browser until you sign in and claim

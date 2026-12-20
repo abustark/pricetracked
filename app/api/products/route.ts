@@ -6,6 +6,7 @@ import { enforceRateLimit } from "@/lib/rate-limit";
 import { getMaxProductsPerUser } from "@/lib/schedule";
 import { requestProductScan } from "@/lib/scanner";
 import { extractProductUrl } from "@/lib/stores";
+import { ensureUserEmail } from "@/lib/preferences";
 import { getOrCreateViewer, getViewer, setGuestCookie } from "@/lib/viewer";
 import { queryWatchlist } from "@/lib/watchlist";
 import type { ProductDocument } from "@/lib/types";
@@ -78,6 +79,11 @@ export async function POST(request: Request) {
     }
 
     // Every scan trigger goes through the same claim → scan → release policy.
+    // Persist the Google account email so cron scans (which have no session)
+    // can deliver alert emails.
+    if (viewer.signedIn && viewer.userId) {
+      await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
+    }
     const product = await requestProductScan(productUrl, viewer.userId);
 
     const response = NextResponse.json({

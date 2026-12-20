@@ -43,21 +43,41 @@ has used so far are the permitted sources.
 - No paid queue, notification or provider services. Any future durable-job
   work must be free-tier compatible or it is deferred.
 
-## 4. Notification channel — in-app/site only
+## 4. Notification channel — in-app + best-effort email (revised 2026-12-20)
 
-**Decision:** Alerts are in-app/site only. No email, no push.
+**Decision (original, 2026-11-25):** Alerts are in-app/site only. No email, no push.
+**Decision (revised, 2026-12-20):** Owner asked for email reminders when a tracked
+product drops to a genuinely low price (about 20–30% below its normal/OG price).
+Alerts stay in-app and are **also emailed** through a free-tier provider
+(Resend HTTP API) to the signed-in Google account email. No push notifications.
 
 **Implications:**
-- The plan's **notification outbox + delivery channel** (originally Phase 3)
-  is **dropped**; the alert durability work shipped in `2.1.3` (event persisted
-  before the reached state advances) is the final delivery path.
-- Existing UI copy already states alerts are in-app only — nothing to change.
+- In-app alert events remain the durable record and are persisted before any
+  state advances or email is attempted; email is an additional reminder.
+- Recipient = Google account `email` stored at sign-in/home, watchlist claim,
+  track/PATCH, settings, alerts and product view because cron scans have no
+  user session. Guests never receive alerts or email.
+- Delivery is best-effort and requires `RESEND_API_KEY` (optional
+  `ALERT_EMAIL_FROM`, `ALERT_EMAIL_TO`, `APP_BASE_URL`). Unconfigured or failed
+  delivery never breaks a scan and is recorded on the alert event honestly.
+- **Automatic low-price rule (exact math):** from genuine `direct`/`proxy`
+  observations in the last 90 days, baseline = 75th percentile once there are
+  ≥5 observations spanning ≥7 days, otherwise the highest genuine observed
+  price. Low zone = current price ≤ `floor(baseline × (1 − drop%))`, default
+  `drop = 20%` (`ALERT_LOW_DROP_PERCENT` tunes 5–80%). One email per low-price
+  episode; the alert re-arms once the price is ≥ `ceil(baseline × (1 − (drop −
+  5)%))` (15% below normal by default), so a price sitting low never spams.
+- Products with a target price set (active or paused) follow the user's target
+  rule instead, so the two rules never double-email the same drop and pausing
+  silences every alert. Clearing the target re-enables automatic low-price
+  emails. A target crossing emails once per crossing too.
+- PriceHistoryApp data importing remains forbidden (§2).
 
 ## Revised phase outlook
 
 | Plan phase | Originally | After these decisions |
 |---|---|---|
 | Phase 2 | Shared catalog + full DB migration | Replaced by small correctness items (e.g. idempotent guest claim + visible status) — **no migration** |
-| Phase 3 | Durable queue/worker/outbox + one delivery channel | Collection-only at most; delivery channel dropped; likely **deferred** at personal scale |
+| Phase 3 | Durable queue/worker/outbox + one delivery channel | In-app events + best-effort free-tier email (`2.2.6`); no queue/worker |
 | Phase 4 | UX integration + limited rollout | UI redesign (portfolio priority); rollout tooling not needed |
 | Phase 5 | Additional stores + historical licensing | Additional stores one at a time; **licensing dropped** |

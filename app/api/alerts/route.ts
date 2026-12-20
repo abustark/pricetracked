@@ -3,7 +3,7 @@ import { dismissAlert, loadAlertEvents, markAlertsRead } from "@/lib/alerts";
 import { sanitizeErrorMessage } from "@/lib/errors";
 import { getViewer } from "@/lib/viewer";
 
-/** List the signed-in user's in-app alert events (most recent first). */
+/** List the signed-in user's alert events (most recent first). */
 export async function GET() {
   const viewer = await getViewer();
   if (!viewer.signedIn || !viewer.userId) {

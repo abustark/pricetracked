@@ -420,6 +420,10 @@ button { -webkit-tap-highlight-color: transparent; }
 .target-paused-banner { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 9px 12px; border: 1px dashed color-mix(in srgb, var(--warm) 45%, var(--line)); border-radius: 9px; background: var(--surface-muted); color: var(--muted); font-size: 12px; line-height: 1.45; }
 .target-paused-banner svg { flex-shrink: 0; margin-top: 1px; color: var(--warm); }
 .target-paused-banner strong { color: var(--ink); }
+.target-auto-note { display: flex; align-items: flex-start; gap: 8px; margin-top: 12px; padding: 9px 12px; border: 1px solid color-mix(in srgb, var(--accent) 28%, var(--line)); border-radius: 9px; background: var(--accent-wash); color: var(--muted); font-size: 12px; line-height: 1.45; }
+.target-auto-note svg { flex-shrink: 0; margin-top: 1px; color: var(--accent-strong); }
+.target-auto-note strong { color: var(--ink); }
+.target-auto-note a { color: var(--accent-strong); font-weight: 750; text-decoration: underline; text-underline-offset: 2px; }
 .target-reached-note { margin-top: 8px !important; color: var(--muted) !important; font-size: 11.5px !important; }
 .target-reached-note a { color: var(--accent-strong); font-weight: 750; text-decoration: underline; text-underline-offset: 2px; }
 
@@ -958,6 +962,9 @@ p.legal-updated { color: var(--muted); font-family: var(--mono); font-size: 11px
 }
 .account-detail { display: grid; gap: 6px; margin-top: 13px; }
 .account-detail .button { margin-top: 8px; justify-self: start; }
+.settings-wide { grid-column: 1 / -1; }
+.email-rule { margin: 8px 0 0; color: var(--muted); font-size: 12px; line-height: 1.55; }
+.email-rule strong { color: var(--ink); }
 
 /* Product page polish */
 .product-hero {
