@@ -79,6 +79,29 @@ describe("product route ownership", () => {
     expect(response.status).toBe(401);
   });
 
+  it("persists active pause/resume via PATCH for an owned product", async () => {
+    getViewerMock.mockResolvedValue(signedIn);
+    const updateOne = vi.fn().mockResolvedValue({});
+    const findOne = vi
+      .fn()
+      .mockResolvedValueOnce({ _id: new ObjectId(), active: true, lastPrice: 1000 })
+      .mockResolvedValueOnce({ _id: new ObjectId(), active: false, lastPrice: 1000 });
+    getDbMock.mockResolvedValue({ collection: () => ({ findOne, updateOne }) });
+
+    const response = await PATCH(
+      request(`/api/products/${PRODUCT_ID}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ active: false })
+      }),
+      params()
+    );
+
+    expect(response.status).toBe(200);
+    const [, update] = updateOne.mock.calls[0];
+    expect(update.$set.active).toBe(false);
+  });
+
   it("rejects a malformed PATCH body for an owned product", async () => {
     getViewerMock.mockResolvedValue(signedIn);
     getDbMock.mockResolvedValue({

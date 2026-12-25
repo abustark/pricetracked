@@ -7,7 +7,18 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.11`** (head is `2.2.10` — see below)
+> - **`main` → `2.2.12`** (head is `2.2.11` — see below)
+
+### 2.2.11 - handle active flag in product PATCH for pause/resume
+
+- **Date**: 2026-12-26
+- **Why**: `WatchlistTable` pause/resume sends `PATCH /api/products/:id { active: boolean }`, but the route ignored `active` so pausing/resuming did nothing.
+- **Changes**:
+  - `app/api/products/[id]/route.ts`: PATCH accepts boolean `active` and persists it on the product (`$set.active`), so WatchlistTable pause/resume now actually pauses/resumes scheduled scanning and alerts.
+  - `tests/ownership.test.ts`: added a PATCH test asserting `{ active: false }` updates the product.
+  - Vercel Production env (`price-trail`): added `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (secret) and `VAPID_SUBJECT` (`mailto:basith5432@gmail.com`) via Vercel CLI so browser push is configured on the next production deploy.
+  - `package.json` version `2.2.11`.
+- **Verification**: local gates not run this turn per repo rule 2 - pushing triggers CI and the production deployment (which applies the new VAPID env vars).
 
 ### 2.2.10 - remove home suggested drops, add MRP reference + brainstorm improvements
 

@@ -88,7 +88,11 @@ export async function PATCH(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }
 
-  let body: { targetPrice?: number | null; targetAlertEnabled?: boolean };
+  let body: {
+    targetPrice?: number | null;
+    targetAlertEnabled?: boolean;
+    active?: boolean;
+  };
   try {
     body = await request.json();
   } catch {
@@ -117,6 +121,10 @@ export async function PATCH(request: Request, { params }: Params) {
 
   if (typeof body.targetAlertEnabled === "boolean") {
     updateFields.targetAlertEnabled = body.targetAlertEnabled;
+  }
+
+  if (typeof body.active === "boolean") {
+    updateFields.active = body.active;
   }
 
   const updateOperation: {
