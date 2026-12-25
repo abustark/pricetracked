@@ -1,4 +1,4 @@
-import webpush from "web-push";
+import { sendNotification, setVapidDetails } from "web-push";
 import { getDb } from "@/lib/db";
 import { logEvent } from "@/lib/log";
 import type { PushSubscriptionDocument } from "@/lib/types";
@@ -141,7 +141,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
 
     const publicKey = getPushPublicKey()!;
     const privateKey = getPushPrivateKey()!;
-    webpush.setVapidDetails(getPushSubject(), publicKey, privateKey);
+    setVapidDetails(getPushSubject(), publicKey, privateKey);
 
     const body = JSON.stringify(payload);
     let sent = 0;
@@ -149,7 +149,7 @@ export async function sendPushToUser(userId: string, payload: PushPayload): Prom
 
     for (const subscription of subscriptions) {
       try {
-        await webpush.sendNotification(
+        await sendNotification(
           {
             endpoint: subscription.endpoint,
             keys: subscription.keys,

@@ -7,7 +7,18 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.12`** (head is `2.2.11` — see below)
+> - **`main` → `2.2.13`** (head is `2.2.12` — see below)
+
+### 2.2.12 - fix production build failure and configure PriceTracked Vercel env
+
+- **Date**: 2026-12-26
+- **Why**: Vercel production builds failed with a TypeScript error in `components/PushSettings.tsx` (`Uint8Array<ArrayBufferLike>` not assignable to `BufferSource`), and the `pricetracked` Vercel project had no environment variables configured.
+- **Changes**:
+  - `components/PushSettings.tsx`: `urlBase64ToUint8Array` now returns `Uint8Array<ArrayBuffer>` backed by an explicit `ArrayBuffer`, fixing the `applicationServerKey` type error that failed `next build`.
+  - `lib/push.ts`: switched from the `web-push` default import to named `sendNotification`/`setVapidDetails` imports, removing the webpack "does not contain a default export" warning.
+  - Vercel Production env on project `pricetracked`: added recovered `MONGODB_URI`, `MONGODB_DB`, `CRON_SECRET`, `AUTH_SECRET`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (from the pre-existing local `.env.local`), plus `ALERT_EMAIL_TO`, fresh `NEXT_PUBLIC_VAPID_PUBLIC_KEY`/`VAPID_PRIVATE_KEY`/`VAPID_SUBJECT`. Still missing on `pricetracked` (not recoverable from local files — owner must copy from the old `price-trail` project or re-enter): `RESEND_API_KEY`, `SCRAPER_PROXY_ENDPOINT`, `SCRAPER_PROXY_TOKEN`/fallback proxy vars.
+  - `package.json` version `2.2.12`.
+- **Verification**: `bun run typecheck` clean locally; pushing triggers Vercel builds/deploys on both connected projects and CI.
 
 ### 2.2.11 - handle active flag in product PATCH for pause/resume
 
