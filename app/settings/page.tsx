@@ -7,6 +7,8 @@ import { getViewer } from "@/lib/viewer";
 import { AuthButton } from "@/components/AuthButton";
 import { BackButton } from "@/components/BackButton";
 import { SettingsPanel } from "@/components/SettingsPanel";
+import { PushSettings } from "@/components/PushSettings";
+import { getPushPublicKey, isPushConfigured } from "@/lib/push";
 import { SiteFooter } from "@/components/SiteFooter";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { LogoMark } from "@/components/Icons";
@@ -69,6 +71,12 @@ export default async function SettingsPage() {
         initialEmail={email}
         dropPercent={getLowDropPercent()}
         emailDeliveryConfigured={isEmailConfigured()}
+      />
+
+      <PushSettings
+        signedIn={viewer.signedIn && Boolean(viewer.userId)}
+        configured={isPushConfigured()}
+        publicKey={getPushPublicKey()}
       />
 
       <SiteFooter />

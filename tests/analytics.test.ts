@@ -136,10 +136,11 @@ describe("price analytics", () => {
     expect(stats.current?.price).toBe(500);
   });
 
-  it("computes savings against a genuine MRP higher than the current price", () => {
+  it("shows retailer-stated MRP as reference only, never as a savings claim", () => {
     const stats = calculatePriceStats([makeSample(1000, { day: 1 })], 2000);
 
     expect(stats.mrp).toBe(2000);
-    expect(stats.savings).toEqual({ amount: 1000, percentage: 50 });
+    expect("savings" in stats).toBe(false);
+    expect(stats.advice?.verdict).toBe("fair_price");
   });
 });

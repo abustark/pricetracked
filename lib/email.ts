@@ -1,3 +1,4 @@
+import { createUnsubscribeToken } from "@/lib/email-tokens";
 import { logEvent } from "@/lib/log";
 import { getUserEmailPreferences, type EmailAlertPreferences } from "@/lib/preferences";
 
@@ -20,7 +21,7 @@ export type AlertEmailInput = {
   baseline?: number;
   /** Actual percentage below the baseline at the crossing. */
   dropPercent?: number;
-  /** Retailer MRP from the genuine scan; real discount is shown only when present. */
+  /** Retailer-stated MRP from the genuine scan; shown as reference only. */
   mrp?: number;
   /** Highest genuine observed price for this product, including this scan. */
   highestPrice?: number;
@@ -87,9 +88,11 @@ export function buildAlertEmail(input: AlertEmailInput): {
       ? input.mrp
       : undefined;
   const mrp = mrpValue != null ? formatMoney(mrpValue, input.currency) : undefined;
-  const mrpDiscountPercent =
-    mrpValue != null ? Math.round(((mrpValue - input.observedPrice) / mrpValue) * 100) : undefined;
   const observedWhen = `${formatDate(input.observedAt)} IST`;
+  const unsubscribeToken = createUnsubscribeToken(input.userId);
+  const unsubscribeUrl = unsubscribeToken
+    ? `${baseUrl}/api/email/unsubscribe?uid=${encodeURIComponent(input.userId)}&token=${encodeURIComponent(unsubscribeToken)}`
+    : undefined;
 
   let subject: string;
   let reason: string;
@@ -120,9 +123,7 @@ export function buildAlertEmail(input: AlertEmailInput): {
     `Store: ${storeLabel}${storeLink ? ` — ${storeLink}` : ""}`,
     `Observed price: ${price}`,
     highestPrice ? `Highest tracked price: ${highestPrice}` : undefined,
-    mrp && mrpDiscountPercent != null
-      ? `MRP: ${mrp} (${mrpDiscountPercent}% off)`
-      : undefined,
+    mrp ? `Retailer-stated MRP: ${mrp} (reference only, not a real-drop claim)` : undefined,
     input.kind === "auto_low" && baseline ? `Normal tracked price: ${baseline}` : undefined,
     input.kind === "auto_low" ? `Low-price threshold: ${threshold}` : `Your target: ${threshold}`,
     `Observed: ${observedWhen}`
@@ -142,8 +143,13 @@ export function buildAlertEmail(input: AlertEmailInput): {
     "",
     ruleLine,
     "",
-    "Manage email alerts in PriceTracked → Settings."
-  ].join("\n");
+    "Manage email alerts in PriceTracked → Settings.",
+    unsubscribeUrl
+      ? `Unsubscribe from email alerts: ${unsubscribeUrl}`
+      : undefined
+  ]
+    .filter(Boolean)
+    .join("\n");
 
   const imageCell = imageUrl
     ? `<td width="112" valign="top" style="width:112px;padding:0 18px 0 0;">
@@ -154,11 +160,6 @@ export function buildAlertEmail(input: AlertEmailInput): {
   const currentPriceCell = `<td width="50%" valign="top" style="width:50%;padding:14px 16px;">
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:10px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#07544a;margin:0 0 6px;">${escapeHtml(priceLabel)}</div>
         <div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:26px;line-height:1.15;font-weight:800;color:#07544a;font-variant-numeric:tabular-nums;">${escapeHtml(price)}</div>
-        ${
-          mrp && mrpDiscountPercent != null
-            ? `<div style="font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;font-weight:700;color:#0b6b5f;margin:5px 0 0;">${mrpDiscountPercent}% off MRP ${escapeHtml(mrp)}</div>`
-            : ""
-        }
       </td>`;
 
   const comparisonCells = highestPrice
@@ -184,10 +185,10 @@ export function buildAlertEmail(input: AlertEmailInput): {
           <td align="right" style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;color:#16130d;">${escapeHtml(baseline)}</td>
         </tr>`
       : "",
-    mrp && mrpDiscountPercent != null
+    mrp
       ? `<tr>
-          <td style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;color:#5d574a;">MRP discount</td>
-          <td align="right" style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;color:#16130d;">${escapeHtml(mrp)} (${mrpDiscountPercent}% off)</td>
+          <td style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;color:#5d574a;">Retailer-stated MRP</td>
+          <td align="right" style="padding:11px 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:13px;font-weight:700;color:#16130d;">${escapeHtml(mrp)} <span style="font-weight:600;color:#5d574a;">(reference)</span></td>
         </tr>`
       : "",
     `<tr>
@@ -283,7 +284,11 @@ export function buildAlertEmail(input: AlertEmailInput): {
         <tr>
           <td style="padding:20px 28px 24px;">
             <div style="padding:14px 0 0;border-top:1px solid #e6dfcf;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;line-height:1.6;color:#5d574a;">${escapeHtml(ruleLine)}</div>
-            <div style="margin:10px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;line-height:1.6;color:#5d574a;">Manage email alerts in <a href="${escapeHtml(settingsLink)}" style="color:#07544a;font-weight:700;text-decoration:underline;">Settings</a>. Alerts use genuine observed scans only.</div>
+            <div style="margin:10px 0 0;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Arial,sans-serif;font-size:11px;line-height:1.6;color:#5d574a;">Manage email alerts in <a href="${escapeHtml(settingsLink)}" style="color:#07544a;font-weight:700;text-decoration:underline;">Settings</a>. Alerts use genuine observed scans only.${
+              unsubscribeUrl
+                ? ` <a href="${escapeHtml(unsubscribeUrl)}" style="color:#07544a;font-weight:700;text-decoration:underline;">Unsubscribe from email alerts</a>.`
+                : ""
+            }</div>
           </td>
         </tr>
       </table>

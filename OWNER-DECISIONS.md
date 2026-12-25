@@ -81,3 +81,32 @@ Alerts stay in-app and are **also emailed** through a free-tier provider
 | Phase 3 | Durable queue/worker/outbox + one delivery channel | In-app events + best-effort free-tier email (`2.2.6`); no queue/worker |
 | Phase 4 | UX integration + limited rollout | UI redesign (portfolio priority); rollout tooling not needed |
 | Phase 5 | Additional stores + historical licensing | Additional stores one at a time; **licensing dropped** |
+
+## Brainstorm additions — 2026-12-20 (`2.2.10`)
+
+Owner reviewed the brainstorm list easy → hard and decided:
+
+- **MRP display:** show retailer-stated MRP as reference only; remove all
+  `% off MRP` savings claims; flag suspicious MRPs (>2.5× observed median or
+  ≥80% off while our observed price is stable). Real drops are measured only
+  against our own observed history.
+- **Homepage suggested price drops (MRP tape):** removed entirely; no public
+  showcase pool or suggested-deals pipeline.
+- **Category pages:** skipped for now.
+- **Manual cross-store compare links:** owner can paste the same product's link
+  from another store onto a tracked product; each link is scanned honestly and
+  shown side by side. No automatic identity matching.
+- **PWA install + browser push:** build manifest, service worker and push
+  subscribe/unsubscribe UI (signed-in accounts only). Owner adds VAPID env vars
+  in Vercel; until then the UI shows an honest "not configured" state. This
+  supersedes the earlier "No push notifications" line for browser push only —
+  alert emails remain Resend-only.
+- **Weekly digest:** skipped.
+- **Public read-only share links:** opt-in random token per product; public page
+  shows title, observed price history and a generated OG deal card with no
+  account info, alerts or edit access; owner can revoke. Public share pages are
+  `noindex`.
+- **Price-change timeline + watchlist sorts + observability:** observed
+  drop/rise timeline on the product page, real-drop / lowest-in-90-days sorting
+  and badges on the watchlist, and feature/count metrics on `/api/health`.
+

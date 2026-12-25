@@ -56,6 +56,9 @@ function dbMockForCrossing(alertInsert: ReturnType<typeof vi.fn>) {
       if (name === "alert_events") {
         return { insertOne: alertInsert };
       }
+      if (name === "price_events") {
+        return { insertOne: vi.fn().mockResolvedValue({}) };
+      }
       return { findOne: vi.fn(), updateOne, insertOne };
     }
   });
@@ -110,6 +113,9 @@ describe("alert durability across scans", () => {
           return { findOne: vi.fn().mockResolvedValue(retryExisting), updateOne: retryUpdateOne };
         }
         if (name === "price_samples") {
+          return { insertOne: vi.fn().mockResolvedValue({}) };
+        }
+        if (name === "price_events") {
           return { insertOne: vi.fn().mockResolvedValue({}) };
         }
         return { insertOne: retryAlertInsert };

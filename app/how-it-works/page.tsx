@@ -62,6 +62,44 @@ export default function HowItWorksPage() {
         </div>
       </section>
 
+      <section className="cap-section" id="price-math" aria-labelledby="price-math-heading">
+        <div className="section-heading section-heading-wide">
+          <div>
+            <div className="section-label"><span className="section-label-line" /> How we read a price</div>
+            <h2 id="price-math-heading">Real history, not inflated MRP.</h2>
+          </div>
+        </div>
+        <div className="grid">
+          <div className="panel">
+            <h2>Only our own scans count</h2>
+            <p className="muted">
+              Every point is a genuine observation from the product page — a live scan
+              (<strong>direct</strong>) or a render-proxy scan (<strong>proxy</strong>). Synthetic or
+              estimated price history is never created and never used in stats, charts or advice.
+            </p>
+          </div>
+          <div className="panel">
+            <h2>Normal price is our baseline</h2>
+            <p className="muted">
+              The normal tracked price is the 75th percentile of genuine observations from the last
+              90 days once there are at least 5 observations spanning 7+ days — before that, the
+              highest genuine price observed. Automatic low-price emails fire when the price is at
+              least 20% below that baseline. Buy advice waits for 10 observations across 14+ days
+              and otherwise shows &ldquo;Building history&rdquo;.
+            </p>
+          </div>
+          <div className="panel">
+            <h2>Retailer MRP can be inflated</h2>
+            <p className="muted">
+              A struck-out MRP is the store&rsquo;s own claim, not proof of a real discount — the
+              same earbuds can carry a ₹15,000 MRP while always selling around ₹3,000. We show MRP
+              as retailer-stated information and never treat it as a genuine price drop. A real drop
+              is measured against what the product has actually sold for in our scans.
+            </p>
+          </div>
+        </div>
+      </section>
+
       <section className="cap-section">
         <div className="section-heading section-heading-wide">
           <div>

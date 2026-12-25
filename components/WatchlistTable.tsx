@@ -20,12 +20,22 @@ export type WatchlistProduct = {
   active: boolean;
   lastPrice?: number;
   mrp?: number;
+  mrpSuspicious?: boolean;
   targetPrice?: number;
   targetPriceReached?: boolean;
   targetAlertEnabled?: boolean;
   lastScannedAt?: string | null;
   lastError?: string;
   status: "fresh" | "stale" | "error" | "paused";
+  insight?: {
+    usualPrice?: number;
+    percentBelowUsual?: number;
+    isLowestIn90Days: boolean;
+    isRealDrop: boolean;
+    confidence: "none" | "building" | "emerging" | "established";
+    sampleCount: number;
+    spanDays: number;
+  };
 };
 
 const PAGE_SIZE = 20;
@@ -298,6 +308,8 @@ export function WatchlistTable({
             <option value="latest">Latest observation</option>
             <option value="title">Product name</option>
             <option value="target">Target proximity</option>
+            <option value="drop">Biggest drop vs usual</option>
+            <option value="lowest">Lowest in 90 days</option>
           </select>
         </div>
       ) : null}
@@ -345,9 +357,26 @@ export function WatchlistTable({
                       <span className={product.status === "error" ? "status-dot error-dot" : "status-dot"} aria-hidden="true" />
                       {STATUS_LABELS[product.status]} · {relativeTime(product.lastScannedAt)}
                     </span>
+                    {product.insight?.isRealDrop && product.insight.percentBelowUsual != null ? (
+                      <span className="deal-pill real-deal" title="Measured against our own observed usual price (P75), not retailer MRP">
+                        ▼ {product.insight.percentBelowUsual}% below usual
+                      </span>
+                    ) : product.insight?.isLowestIn90Days ? (
+                      <span className="deal-pill real-deal" title="Lowest genuine observation in the last 90 days">
+                        Lowest in 90 days
+                      </span>
+                    ) : null}
                     {product.mrp && product.lastPrice && product.mrp > product.lastPrice ? (
-                      <span className="deal-pill">
-                        {Math.round(((product.mrp - product.lastPrice) / product.mrp) * 100)}% off MRP
+                      <span
+                        className={`deal-pill neutral${product.mrpSuspicious ? " flagged" : ""}`}
+                        title={
+                          product.mrpSuspicious
+                            ? "Retailer-stated MRP looks inflated against our observed prices — reference only, not a real drop"
+                            : "Retailer-stated MRP — reference only, not a real-drop claim"
+                        }
+                      >
+                        Retailer MRP {formatMoney(product.mrp, product.currency)}
+                        {product.mrpSuspicious ? " · flagged" : ""}
                       </span>
                     ) : null}
                   </div>

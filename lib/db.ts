@@ -55,6 +55,11 @@ export async function ensureIndexes() {
       { productId: 1, target: 1, observedAt: 1 },
       { unique: true }
     ),
-    db.collection("user_preferences").createIndex({ userId: 1 }, { unique: true })
+    db.collection("user_preferences").createIndex({ userId: 1 }, { unique: true }),
+    db.collection("products").createIndex({ shareToken: 1 }, { unique: true, sparse: true }),
+    db.collection("price_events").createIndex({ productId: 1, observedAt: -1 }),
+    db.collection("compare_links").createIndex({ productId: 1, userId: 1 }),
+    db.collection("compare_links").createIndex({ productId: 1, normalizedUrl: 1 }, { unique: true }),
+    db.collection("push_subscriptions").createIndex({ userId: 1, endpoint: 1 }, { unique: true })
   ]);
 }

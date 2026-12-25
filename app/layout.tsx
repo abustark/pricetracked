@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import { Fraunces, Geist, Geist_Mono, Playfair_Display } from "next/font/google";
 import "./globals.css";
+import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
@@ -25,6 +26,15 @@ export const metadata: Metadata = {
     title: "PriceTracked - buy at the right time",
     description:
       "Price history for online shopping. Paste a product link to see where its price has been before you buy."
+  },
+  applicationName: "PriceTracked",
+  appleWebApp: { capable: true, title: "PriceTracked", statusBarStyle: "default" },
+  icons: {
+    icon: [
+      { url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" }
+    ],
+    apple: [{ url: "/icons/icon-192.png", sizes: "192x192", type: "image/png" }]
   }
 };
 
@@ -34,7 +44,8 @@ export const viewport: Viewport = {
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f7f4ec" },
     { media: "(prefers-color-scheme: dark)", color: "#0c1414" }
-  ]
+  ],
+  viewportFit: "cover"
 };
 
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
@@ -60,6 +71,7 @@ export default function RootLayout({ children }: Readonly<{ children: ReactNode 
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
+        <ServiceWorkerRegister />
         {children}
       </body>
     </html>

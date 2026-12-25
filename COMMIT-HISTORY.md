@@ -7,8 +7,34 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.10`** (current head is `2.2.9` — see below)
+> - **`main` → `2.2.11`** (head is `2.2.10` — see below)
 
+### 2.2.10 - remove home suggested drops, add MRP reference + brainstorm improvements
+
+- **Date**: 2026-12-20
+- **Why**: owner asked to remove the suggested price-drop products from the homepage and work through the owner-approved brainstorm improvements easy-to-hard (MRP reference-only, manual compare links, PWA + push, public read-only share links, deal insights, timeline, watchlist sorts, observability).
+- **Removed / trust explainer**:
+  - Removed the homepage MRP-based "Current discounts vs MRP" tape entirely: deleted `components/RecentDrops.tsx`, `lib/recent-drops.ts`, `app/api/recent-drops/route.ts` and `tests/recent-drops.test.ts`; removed its import/usage from `app/page.tsx` and all `.hero-tape`/`.tape-*`/`@keyframes tapePulse` CSS from `app/globals.css`.
+  - `scripts/smoke.mjs`: replaced the recent-drops feed check with a 404 check confirming the endpoint is gone; removed its mention from the default-check comment.
+  - `app/how-it-works/page.tsx`: added a "Real history, not inflated MRP." section (`#price-math`) with three panels - only genuine direct/proxy observations are used; the normal-price baseline math (P75 of 90 days once ≥5 observations span ≥7 days, else highest observed; 20% low-price rule; 10-observation/14-day advice gate); and why retailer MRP can be inflated and never counts as a real drop.
+  - `app/products/[id]/page.tsx` + `app/globals.css`: added a trust note under the buy-advice card linking to `/how-it-works#price-math`.
+- **MRP reference only + outlier guard**:
+  - `lib/analytics.ts` + `lib/types.ts`: removed `savings` and MRP input from the buy-advice score / potential savings; MRP is returned as reference only.
+  - `lib/price-insights.ts` (new): `computePriceInsight` / `loadPriceInsights` (P75 usual price, real-drop threshold, confidence building/emerging/established, lowest-90d), `assessMrp` (flags MRP >2.5× observed median or ≥80% off on a stable observed price), `isPriceOutlier` (rejects single-scan jumps ≥80%).
+  - `lib/scanner.ts`: outlier guard rejects ≥80% single-scan jumps (`scan_outlier` log, last valid price kept); MRP assessment stored as `mrpSuspicious`/`mrpObservedAt`; records drop/rise price events.
+  - `lib/email.ts`: alert email shows "Retailer-stated MRP … (reference only, not a real-drop claim)" with no `% off MRP` claims, plus a signed one-click unsubscribe link (`lib/email-tokens.ts`, `GET /api/email/unsubscribe`).
+  - Product page, watchlist and chart now label MRP as retailer-stated reference only, flag suspicious MRPs, remove the `% off` chip and hover savings, and show a deal-insight panel.
+- **New features**:
+  - `lib/price-events.ts` + product page "Price changes" timeline of genuine observed drop/rise events.
+  - Watchlist sorts `drop` (real drop vs usual) and `lowest` (lowest in 90 days) with real-drop/lowest badges, backed by `loadPriceInsights` in `lib/watchlist.ts`.
+  - Manual cross-store compare links: `lib/compare.ts`, `GET/POST /api/products/[id]/compare`, `PATCH` refresh via `POST {refresh:true}`, `DELETE /api/products/[id]/compare/[compareId]`, `components/CompareLinks.tsx` side-by-side UI, compare cleanup on product delete, and cron refresh of due compare links (`refreshDueCompareLinks`).
+  - Public read-only share links: `lib/share.ts` (opt-in random `shareToken`, revoke), `POST/DELETE /api/products/[id]/share`, `components/SharePanel.tsx`, public `/share/[token]` page with observed history + generated OG card (`app/share/[token]/opengraph-image.tsx`), `noindex`, no account/alerts/edit data.
+  - PWA + browser push: `app/manifest.ts`, generated PNG icons (`public/icons/*`), `public/sw.js`, `components/ServiceWorkerRegister.tsx` in root layout, `components/PushSettings.tsx` on Settings, `GET/POST/DELETE /api/push/subscribe`, `lib/push.ts` using `web-push` with VAPID env check (honest "not configured" state), push sent best-effort alongside alert emails (`lib/scanner.ts`). Added `web-push` + `@types/web-push`.
+  - Observability: `GET /api/health` now reports `features` (email/push configured or unconfigured) and collection counts alongside DB readiness.
+  - `lib/db.ts`: indexes for `shareToken`, `price_events`, `compare_links`, `push_subscriptions`.
+  - `app/api/products/[id]/route.ts`: product delete also removes compare links and price events.
+- **Tests / docs**: updated `tests/alert-email.test.ts`, `tests/auto-low-alerts.test.ts`, `tests/analytics.test.ts`; added `tests/price-insights.test.ts` and `tests/share-tokens.test.ts`. Updated `.env.example` (VAPID, `EMAIL_TOKEN_SECRET`), `OWNER-DECISIONS.md`, `README.md`, `PROJECT-INFO.md`; `package.json` version `2.2.10`.
+- **Verification**: local gates not run this turn per repo rule 2 - pushing triggers CI and the production deployment.
 
 ### 2.2.9 - home hero shows only real live MRP discounts or hides
 

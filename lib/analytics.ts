@@ -42,13 +42,9 @@ export function calculatePriceStats(samples: PriceSampleDocument[], mrp?: number
   const lowest = sorted.reduce((best, item) => (item.price < best.price ? item : best), sorted[0]);
   const current = sorted[sorted.length - 1];
 
-  const effectiveMrp = mrp && mrp > current.price ? mrp : undefined;
-  const savings = effectiveMrp
-    ? {
-        amount: effectiveMrp - current.price,
-        percentage: Math.round(((effectiveMrp - current.price) / effectiveMrp) * 100)
-      }
-    : undefined;
+  // Retailer-stated MRP is reference information only — never treated as a
+  // real discount or used in the buy-advice score.
+  const referenceMrp = mrp && mrp > current.price ? mrp : undefined;
 
   const counts = new Map<number, number>();
   sorted.forEach((sample) => {
@@ -83,7 +79,6 @@ export function calculatePriceStats(samples: PriceSampleDocument[], mrp?: number
     lowest,
     current,
     commonPrice,
-    effectiveMrp,
     averageDays
   });
 
@@ -106,8 +101,7 @@ export function calculatePriceStats(samples: PriceSampleDocument[], mrp?: number
       price: current.price,
       capturedAt: current.capturedAt.toISOString()
     },
-    mrp: effectiveMrp,
-    savings,
+    mrp: referenceMrp,
     changes: {
       count: changedAt.length,
       averageHoursBetweenChanges: averageHours ? Math.round(averageHours * 10) / 10 : undefined,
@@ -133,7 +127,6 @@ function generateBuyAdvice({
   lowest,
   current,
   commonPrice,
-  effectiveMrp,
   averageDays
 }: {
   sorted: ObservedSample[];
@@ -141,7 +134,6 @@ function generateBuyAdvice({
   lowest: ObservedSample;
   current: ObservedSample;
   commonPrice: number;
-  effectiveMrp?: number;
   averageDays?: number;
 }) {
   if (sorted.length <= 1) {
@@ -202,11 +194,6 @@ function generateBuyAdvice({
     score = Math.max(score, 68);
   }
 
-  if (effectiveMrp && effectiveMrp > current.price) {
-    const discountRatio = (effectiveMrp - current.price) / effectiveMrp;
-    if (discountRatio >= 0.25) score += 6;
-  }
-
   if (recentTrend === "falling") score += 4;
   if (recentTrend === "rising") score -= 6;
 
@@ -221,12 +208,9 @@ function generateBuyAdvice({
     verdict = "wait";
   }
 
-  const potentialSavings =
-    current.price > lowest.price
-      ? current.price - lowest.price
-      : effectiveMrp && effectiveMrp > current.price
-      ? effectiveMrp - current.price
-      : 0;
+  // Potential savings are measured only against our own observed low — never
+  // against a retailer-stated MRP.
+  const potentialSavings = current.price > lowest.price ? current.price - lowest.price : 0;
 
   let headline = "";
   let reason = "";

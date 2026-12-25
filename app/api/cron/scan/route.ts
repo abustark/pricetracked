@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { refreshDueCompareLinks } from "@/lib/compare";
 import { ensureIndexes } from "@/lib/db";
 import { logEvent } from "@/lib/log";
 import { scanDueProducts } from "@/lib/scanner";
@@ -22,6 +23,7 @@ export async function GET(request: Request) {
   await ensureIndexes();
   const startedAt = Date.now();
   const results = await scanDueProducts();
+  const compareRefresh = await refreshDueCompareLinks();
   const okCount = results.filter((result) => result.ok).length;
   const skippedCount = results.filter((result) => result.skipped).length;
   const durationMs = Date.now() - startedAt;
@@ -31,6 +33,8 @@ export async function GET(request: Request) {
     ok: okCount,
     failed: results.length - okCount - skippedCount,
     skipped: skippedCount,
+    compareChecked: compareRefresh.checked,
+    compareFailed: compareRefresh.failed,
     durationMs,
     schedule: CRON_SCHEDULE
   });
@@ -40,6 +44,7 @@ export async function GET(request: Request) {
     ok: okCount,
     failed: results.length - okCount - skippedCount,
     skipped: skippedCount,
+    compareRefresh,
     durationMs,
     schedule: CRON_SCHEDULE,
     results

@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
+import { isEmailConfigured } from "@/lib/email";
 import { getDb } from "@/lib/db";
+import { isPushConfigured } from "@/lib/push";
 import { CRON_SCHEDULE } from "@/lib/schedule";
 
 export const dynamic = "force-dynamic";
@@ -24,11 +26,28 @@ export async function GET() {
       })
     ]);
 
+    let counts: { products: number; alerts: number; priceEvents: number } | undefined;
+    try {
+      const [products, alerts, priceEvents] = await Promise.all([
+        db.collection("products").countDocuments({}),
+        db.collection("alert_events").countDocuments({}),
+        db.collection("price_events").countDocuments({})
+      ]);
+      counts = { products, alerts, priceEvents };
+    } catch {
+      counts = undefined;
+    }
+
     return NextResponse.json(
       {
         status: "ok",
         db: "up",
         schedule: CRON_SCHEDULE,
+        features: {
+          emailDelivery: isEmailConfigured() ? "configured" : "unconfigured",
+          browserPush: isPushConfigured() ? "configured" : "unconfigured"
+        },
+        counts,
         latencyMs: Date.now() - startedAt
       },
       { headers: { "cache-control": "no-store" } }

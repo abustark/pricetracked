@@ -49,8 +49,9 @@ flowchart LR
 
 - **Scanner isolation:** `lib/scanner.ts` handles fetching, redirect/DNS/SSRF validation, identity-bound HTML parsing and availability extraction. `lib/analytics.ts`, `lib/history.ts` and `lib/chart-scale.ts` turn stored observations into stats, buy advice and the timestamp-scaled chart axis without knowing how prices were fetched.
 - **Single scan policy:** every trigger (track, manual rescan, cron) flows through the same atomic claim → scan → release path, with a 5-minute stale-lock TTL, per-user product quota and manual-rescan cooldown.
-- **Watchlist & settings:** the classic watchlist cards gain URL-driven search/store/status filters, latest/title/target sorting, 20-per-page pagination and rescan/pause/remove row actions (`WatchlistTable`); product charts switch between 7D/30D/ALL windows client-side (`ProductChart` + `ChartRangeTabs`); standalone `/alerts` and `/settings` pages (theme light/dark/system + account sign-out) reuse the original warm/teal design system.
-- **Genuine history only:** charts and advice use `direct`/`proxy` observations only — no synthetic rows.
+- **Watchlist & settings:** the classic watchlist cards gain URL-driven search/store/status filters, latest/title/target/real-drop/lowest-90d sorting, 20-per-page pagination and rescan/pause/remove row actions (`WatchlistTable`); product charts switch between 7D/30D/ALL windows client-side (`ProductChart` + `ChartRangeTabs`); standalone `/alerts` and `/settings` pages (theme light/dark/system, account sign-out, email reminders, PWA install + browser push) reuse the original warm/teal design system.
+- **Genuine history only:** charts and advice use `direct`/`proxy` observations only - no synthetic rows. Deal insight (P75 usual price, real-drop threshold, confidence, lowest 90d) and the product price-change timeline use only genuine scans; retailer-stated MRP is shown as reference only and suspicious MRPs are flagged.
+- **Compare, share, PWA:** product pages support manually added cross-store compare links (each scanned with the same honest scanner and refreshed by cron), an opt-in revocable public read-only `/share/[token]` page with a generated OG card (no account/alerts/edit access, `noindex`), and an installable PWA with Web Push (VAPID-gated, signed-in accounts only).
 
 ## Local Setup
 
@@ -72,7 +73,7 @@ GOOGLE_CLIENT_ID=your-google-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
 
-Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s), `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes), and the alert-email settings `RESEND_API_KEY`, `ALERT_EMAIL_FROM` (optional verified sender), `ALERT_EMAIL_TO` (optional fixed recipient), `APP_BASE_URL` (optional links base), `ALERT_LOW_DROP_PERCENT` (default 20, range 5–80) documented under [Target Price Alerts & Email Reminders](#target-price-alerts--email-reminders).
+Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s), `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes), the alert-email settings `RESEND_API_KEY`, `ALERT_EMAIL_FROM` (optional verified sender), `ALERT_EMAIL_TO` (optional fixed recipient), `APP_BASE_URL` (optional links base), `ALERT_LOW_DROP_PERCENT` (default 20, range 5-80), `EMAIL_TOKEN_SECRET` (optional unsubscribe-link HMAC secret, falls back to `AUTH_SECRET`/`CRON_SECRET`), and the browser-push VAPID keys `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `bunx web-push generate-vapid-keys`; until set, Settings shows an honest "not configured" state).
 
 Open `http://localhost:3010`, paste a product URL, and the app will scan and save the first price sample. Signed-out visitors keep a private watchlist in their browser; sign in with Google before tracking if you need access across devices.
 
@@ -81,7 +82,7 @@ Open `http://localhost:3010`, paste a product URL, and the app will scan and sav
 Unit tests use **Vitest** (`vitest.config.mts`) and never touch the network, DNS or MongoDB — `fetch`, `node:dns/promises` and the database are mocked, and only fixture HTML is parsed.
 
 ```bash
-bun run test          # single run (24 suites / 229 unit tests)
+bun run test          # single run (unit suites)
 bun run test:watch
 ```
 
@@ -95,7 +96,7 @@ bun run test:e2e                   # local dev server on :3010
 E2E_BASE_URL=https://pricetracked.vercel.app bun run test:e2e   # against production
 ```
 
-**Live HTTP smoke check:** `scripts/smoke.mjs` is a zero-dependency check for any running deployment — readiness, public pages, real 404s, the recent-drops feed and (with `--track`) a full guest tracking round trip: live scan → stored observation → product page → cleanup delete.
+**Live HTTP smoke check:** `scripts/smoke.mjs` is a zero-dependency check for any running deployment - readiness, public pages, real 404s and (with `--track`) a full guest tracking round trip: live scan → stored observation → product page → cleanup delete.
 
 ```bash
 bun run smoke                                                            # local :3010
@@ -216,7 +217,7 @@ Alerts are shown in the app and — when `RESEND_API_KEY` is configured and the 
 - **Identity-bound parsing:** structured-data candidates are matched against the product identity in the requested URL (ASIN/SKU/GTIN/product id). A recommendation JSON-LD that appears before the main product no longer wins; when several priced candidates exist and none matches, the scan fails closed instead of saving an arbitrary plausible price. The extraction method and identity-verified flag are recorded on each observation.
 - **Offer-scoped availability:** stock is read from the *selected* offer's structured availability and stored as `in_stock` / `out_of_stock` / `unknown`. `unknown` is never inferred from whole-page text, so a footer or recommendation cannot flip the main product to "out of stock".
 - **Latest-window history:** product history endpoints return the **latest** 1,000 observed samples (chronological), never the earliest thousand; full-history count and extrema are computed separately via `lib/history.ts` so statistics stay correct as history grows. The chart x-axis is **timestamp-scaled** (`lib/chart-scale.ts`) — equal distance means equal elapsed time, and gaps stay visible.
-- **Honest labels:** the advice statistic is a **range position** within the observed min–max, not a statistical percentile. Buy advice requires a minimum evidence gate (10 observations across 14+ days); below that the product page shows "Building history" instead of confident claims. The homepage hero chart is labelled **Illustrative chart**, and the hero tape is labelled **Current discounts vs MRP** (current MRP discounts, not observed historical drops — no shared drop feed exists yet).
+- **Honest labels:** the advice statistic is a **range position** within the observed min–max, not a statistical percentile. Buy advice requires a minimum evidence gate (10 observations across 14+ days); below that the product page shows "Building history" instead of confident claims. The homepage hero chart is labelled **Illustrative chart**. Retailer MRP is shown as retailer-stated information, never as a genuine drop — the `/how-it-works` page explains the observed-history math and why MRP can be inflated.
 
 ## Scraping Notes
 
@@ -324,12 +325,6 @@ Clear observed history (then rescan rebuilds it):
 
 ```http
 DELETE /api/products/:id/samples
-```
-
-Recent-drops tape:
-
-```http
-GET /api/recent-drops
 ```
 
 Cron scan:

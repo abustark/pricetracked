@@ -1,8 +1,14 @@
 import { getDb } from "@/lib/db";
+import { loadPriceInsights, type PriceInsight } from "@/lib/price-insights";
 import { getEffectiveScanEveryHours } from "@/lib/schedule";
 import type { ProductDocument } from "@/lib/types";
 
 export type ProductStatus = "fresh" | "stale" | "error" | "paused";
+
+export type ProductWithInsight = ProductDocument & {
+  status: ProductStatus;
+  insight?: PriceInsight;
+};
 
 export type WatchlistQuery = {
   q?: string;
@@ -14,7 +20,7 @@ export type WatchlistQuery = {
 };
 
 export type WatchlistPage = {
-  products: (ProductDocument & { status: ProductStatus })[];
+  products: ProductWithInsight[];
   total: number;
   stores: string[];
 };
@@ -32,7 +38,7 @@ export function productStatus(product: ProductDocument, now: number): ProductSta
   return now - product.lastScannedAt.getTime() > cadenceMs ? "stale" : "fresh";
 }
 
-function sortProducts<T extends ProductDocument>(products: T[], sort: string): T[] {
+function sortProducts<T extends ProductWithInsight>(products: T[], sort: string): T[] {
   const sorted = [...products];
   if (sort === "title") {
     sorted.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: "base" }));
@@ -49,6 +55,32 @@ function sortProducts<T extends ProductDocument>(products: T[], sort: string): T
           ? b.targetPrice - b.lastPrice
           : Number.POSITIVE_INFINITY;
       return aTarget - bTarget;
+    });
+  } else if (sort === "drop") {
+    // Genuine observed drops vs the product's usual price (P75 baseline).
+    sorted.sort((a, b) => {
+      const aReal = a.insight?.isRealDrop ? 1 : 0;
+      const bReal = b.insight?.isRealDrop ? 1 : 0;
+      if (aReal !== bReal) return bReal - aReal;
+      const aPct = a.insight?.percentBelowUsual;
+      const bPct = b.insight?.percentBelowUsual;
+      if (aPct != null && bPct != null && aPct !== bPct) return bPct - aPct;
+      if (aPct != null && bPct == null) return -1;
+      if (aPct == null && bPct != null) return 1;
+      return (b.lastScannedAt?.getTime() ?? 0) - (a.lastScannedAt?.getTime() ?? 0);
+    });
+  } else if (sort === "lowest") {
+    // Genuine 90-day lows first, then biggest drop below usual.
+    sorted.sort((a, b) => {
+      const aLow = a.insight?.isLowestIn90Days ? 1 : 0;
+      const bLow = b.insight?.isLowestIn90Days ? 1 : 0;
+      if (aLow !== bLow) return bLow - aLow;
+      const aPct = a.insight?.percentBelowUsual;
+      const bPct = b.insight?.percentBelowUsual;
+      if (aPct != null && bPct != null && aPct !== bPct) return bPct - aPct;
+      if (aPct != null && bPct == null) return -1;
+      if (aPct == null && bPct != null) return 1;
+      return (b.lastScannedAt?.getTime() ?? 0) - (a.lastScannedAt?.getTime() ?? 0);
     });
   } else {
     // Default: latest accepted observation first.
@@ -84,9 +116,14 @@ export async function queryWatchlist(userId: string, query: WatchlistQuery = {})
   if (query.store) filter.store = query.store;
 
   const all = await products.find(filter).toArray();
-  const now = Date.now();
+  const now = new Date();
+  const insights = await loadPriceInsights(all, now);
 
-  const withStatus = all.map((product) => ({ ...product, status: productStatus(product, now) }));
+  const withStatus: ProductWithInsight[] = all.map((product) => ({
+    ...product,
+    status: productStatus(product, now.getTime()),
+    insight: product._id ? insights.get(product._id.toString()) : undefined
+  }));
   const filtered = withStatus.filter(
     (product) => !query.status || query.status === "all" || product.status === query.status
   );

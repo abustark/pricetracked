@@ -72,6 +72,7 @@ function dbMock(existing: Record<string, unknown>, samples = priorSamples()) {
   const collections: Record<string, unknown> = {
     products: { findOne: vi.fn().mockResolvedValue(existing), updateOne: productUpdateOne },
     price_samples: { find: vi.fn(() => samplesChain), insertOne: sampleInsertOne },
+    price_events: { insertOne: vi.fn().mockResolvedValue({}) },
     alert_events: { insertOne: alertInsertOne, updateOne: alertUpdateOne }
   };
   getDbMock.mockResolvedValue({
@@ -209,7 +210,9 @@ describe("automatic low-price alerts in the scanner", () => {
     const body = JSON.parse(resendCall![1].body);
     expect(body.html).toContain('src="https://m.media-amazon.com/images/I/watch.jpg"');
     expect(body.html).toContain("₹13,000");
-    expect(body.html).toContain("39% off MRP ₹15,999");
+    expect(body.html).toContain("Retailer-stated MRP");
+    expect(body.html).toContain("₹15,999");
+    expect(body.html).not.toContain("39% off MRP");
     expect(body.html).toContain('href="https://www.amazon.in/dp/B0DGJ9N27P"');
   });
 

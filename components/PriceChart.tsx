@@ -119,11 +119,6 @@ export function PriceChart({
             <span className="chart-active-date">
               {formatDate(activePoint.sample.capturedAt)}
             </span>
-            {mrp && mrp > activePoint.sample.price ? (
-              <span className="chart-active-savings">
-                ({formatMoney(mrp - activePoint.sample.price, currency)} below MRP)
-              </span>
-            ) : null}
           </div>
         ) : (
           <div className="chart-active-idle">
@@ -212,7 +207,7 @@ export function PriceChart({
                 fill="rgb(245, 158, 11)"
                 fontWeight="600"
               >
-                {mrp ? `MRP: ${formatMoney(mrp, currency)}` : ""}
+                {mrp ? `Retailer MRP (ref): ${formatMoney(mrp, currency)}` : ""}
               </text>
             </g>
           ) : null}
@@ -319,7 +314,7 @@ export function PriceChart({
                   display: "inline-block"
                 }}
               />{" "}
-              MRP
+              Retailer MRP (ref)
             </span>
           ) : null}
         </div>

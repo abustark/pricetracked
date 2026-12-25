@@ -22,8 +22,14 @@ export type ProductDocument = {
   scanStartedAt?: Date;
   failureCount?: number;
   lastPrice?: number;
+  /** Retailer-stated MRP from the latest genuine scan (reference only). */
   mrp?: number;
-  discountPercent?: number;
+  /** When the stored MRP was last observed in a genuine scan. */
+  mrpObservedAt?: Date;
+  /** True when the retailer MRP looks inflated against our observed prices. */
+  mrpSuspicious?: boolean;
+  /** Opt-in random token for a public read-only share page; absent = private. */
+  shareToken?: string;
   targetPrice?: number;
   targetPriceReached?: boolean;
   targetAlertEnabled?: boolean;
@@ -144,14 +150,88 @@ export type AlertEventView = {
   read: boolean;
 };
 
+export type PriceEventKind = "drop" | "rise";
+
+/** Genuine observed price change between two consecutive scans. */
+export type PriceEventDocument = {
+  _id?: ObjectId;
+  productId: ObjectId;
+  userId?: string;
+  kind: PriceEventKind;
+  fromPrice: number;
+  toPrice: number;
+  changeAmount: number;
+  changePercent: number;
+  currency: string;
+  observedAt: Date;
+  createdAt: Date;
+};
+
+export type PriceEventView = {
+  id: string;
+  kind: PriceEventKind;
+  fromPrice: number;
+  toPrice: number;
+  changeAmount: number;
+  changePercent: number;
+  currency: string;
+  observedAt: string;
+};
+
+/** One manually added store link compared side by side with a tracked product. */
+export type CompareLinkDocument = {
+  _id?: ObjectId;
+  productId: ObjectId;
+  userId: string;
+  url: string;
+  normalizedUrl: string;
+  store: StoreKey;
+  storeLabel?: string;
+  title?: string;
+  imageUrl?: string;
+  price?: number;
+  currency?: string;
+  mrp?: number;
+  available?: boolean;
+  lastCheckedAt?: Date;
+  lastError?: string;
+  createdAt: Date;
+  updatedAt: Date;
+};
+
+export type CompareLinkView = {
+  id: string;
+  url: string;
+  store: StoreKey;
+  storeLabel: string;
+  title?: string;
+  imageUrl?: string;
+  price?: number;
+  currency?: string;
+  mrp?: number;
+  lastCheckedAt?: string;
+  lastError?: string;
+};
+
+/** Opt-in browser push subscription for a signed-in account. */
+export type PushSubscriptionDocument = {
+  _id?: ObjectId;
+  userId: string;
+  endpoint: string;
+  expirationTime?: number | null;
+  keys: { p256dh: string; auth: string };
+  createdAt: Date;
+  updatedAt: Date;
+};
+
 export type PriceStats = {
   sampleCount: number;
   highest?: { price: number; capturedAt: string };
   lowest?: { price: number; capturedAt: string };
   common?: { price: number; occurrences: number; percentage: number };
   current?: { price: number; capturedAt: string };
+  /** Retailer-stated MRP from the latest scan — reference only. */
   mrp?: number;
-  savings?: { amount: number; percentage: number };
   changes: {
     count: number;
     averageHoursBetweenChanges?: number;

@@ -2,6 +2,7 @@ import { ObjectId } from "mongodb";
 import { NextResponse } from "next/server";
 import { deleteAlertEventsForProduct } from "@/lib/alerts";
 import { calculatePriceStats } from "@/lib/analytics";
+import { removeCompareLinksForProduct } from "@/lib/compare";
 import { getDb } from "@/lib/db";
 import { getFullRangeSummary, getLatestSamples } from "@/lib/history";
 import { ensureUserEmail } from "@/lib/preferences";
@@ -163,6 +164,8 @@ export async function DELETE(_request: Request, { params }: Params) {
 
   await db.collection<PriceSampleDocument>("price_samples").deleteMany({ productId });
   await deleteAlertEventsForProduct(productId);
+  await removeCompareLinksForProduct(productId);
+  await db.collection("price_events").deleteMany({ productId }).catch(() => undefined);
 
   return NextResponse.json({ ok: true });
 }

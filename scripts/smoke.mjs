@@ -6,8 +6,8 @@
  *   bun scripts/smoke.mjs --base https://pricetracked.vercel.app
  *   bun scripts/smoke.mjs --base https://pricetracked.vercel.app --track
  *
- * Default checks are read-only: readiness, public pages, 404 handling and the
- * recent-drops feed. `--track` additionally runs a real guest price-tracking
+ * Default checks are read-only: readiness, public pages, PWA manifest/service worker and 404 handling.
+ * `--track` additionally runs a real guest price-tracking
  * flow (POST a product URL -> verify the stored observation and product page
  * -> delete the product again), which exercises live scraping end to end.
  */
@@ -107,12 +107,26 @@ await check("invalid product page returns a real 404", async () => {
   assert(response.status === 404, `expected 404, got ${response.status}`);
 });
 
-await check("recent-drops feed responds", async () => {
-  const { response, text } = await request("/api/recent-drops");
+await check("removed recent-drops feed returns 404", async () => {
+  const { response } = await request("/api/recent-drops");
+  assert(response.status === 404, `expected 404, got ${response.status}`);
+});
+
+await check("PWA manifest is served", async () => {
+  const { response, text } = await request("/manifest.webmanifest");
   assert(response.status === 200, `expected 200, got ${response.status}`);
-  const body = JSON.parse(text);
-  assert(Array.isArray(body.items), "items is not an array");
-  return `${body.items.length} live item(s)`;
+  assert(text.includes("PriceTracked"), "manifest missing app name");
+});
+
+await check("service worker is served", async () => {
+  const { response, text } = await request("/sw.js");
+  assert(response.status === 200, `expected 200, got ${response.status}`);
+  assert(text.includes("addEventListener"), "service worker missing listener");
+});
+
+await check("unknown share token returns a real 404", async () => {
+  const { response } = await request("/share/invalid-share-token-0000");
+  assert(response.status === 404, `expected 404, got ${response.status}`);
 });
 
 if (TRACK) {

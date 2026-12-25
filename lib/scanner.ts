@@ -11,6 +11,9 @@ import {
 import { sendAlertEmail, type AlertEmailInput } from "@/lib/email";
 import { isGuestId } from "@/lib/guest";
 import { logEvent } from "@/lib/log";
+import { recordPriceEvent } from "@/lib/price-events";
+import { assessMrp, isPriceOutlier } from "@/lib/price-insights";
+import { sendAlertPush } from "@/lib/push";
 import {
   DEFAULT_SCAN_EVERY_HOURS,
   INTER_PRODUCT_DELAY_MS,
@@ -141,6 +144,25 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
   const existing = await db.collection<ProductDocument>("products").findOne({ normalizedUrl: canonicalUrl, userId });
   const productId = existing?._id || new ObjectId();
 
+  // Outlier guard: a single scan that jumps ≥80% in either direction is far
+  // more likely to be a page/parser error than a genuine price change. Refuse
+  // it so chart history and alerts are not corrupted; the last valid price is
+  // kept and the next scheduled scan retries.
+  const priorPrice =
+    existing?.lastPrice != null && Number.isFinite(existing.lastPrice) && existing.lastPrice > 0
+      ? existing.lastPrice
+      : undefined;
+  if (existing && isPriceOutlier(priorPrice, snapshot.price)) {
+    logEvent(
+      "scan_outlier",
+      { store, priorPrice, observedPrice: snapshot.price, durationMs: Date.now() - scanStartedAt },
+      "warn"
+    );
+    throw new Error(
+      "Price changed more than 80% since the last scan — likely a parsing error, so the last valid price was kept."
+    );
+  }
+
   // Target-alert crossing detection happens BEFORE the reached state is
   // advanced. The event is persisted first, and `targetPriceReached` flips to
   // true only when the crossing was durably recorded. If the alert insert
@@ -173,6 +195,22 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     existing.targetPrice == null;
   const priorSamples =
     autoLowEligible || crossedToTarget ? await loadObservedPricePoints(db, productId) : [];
+  // Retailer-stated MRP sanity: compare the store MRP against our own observed
+  // prices only (reference information; never used to claim a real drop).
+  let mrpAssessment: ReturnType<typeof assessMrp> | undefined;
+  if (snapshot.mrp) {
+    const observedPoints =
+      priorSamples.length > 0
+        ? priorSamples
+        : existing
+          ? await loadObservedPricePoints(db, productId)
+          : [];
+    mrpAssessment = assessMrp({
+      mrp: snapshot.mrp,
+      price: snapshot.price,
+      observedPrices: [...observedPoints.map((point) => point.price), snapshot.price]
+    });
+  }
   const dropPercent = getLowDropPercent();
   const normalPrice = computeNormalPrice(priorSamples, {
     now,
@@ -260,7 +298,10 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     lastScannedAt: now,
     lastPrice: snapshot.price,
     mrp: snapshot.mrp || existing?.mrp,
-    discountPercent: snapshot.discountPercent || existing?.discountPercent,
+    mrpObservedAt: snapshot.mrp ? now : existing?.mrpObservedAt,
+    mrpSuspicious: snapshot.mrp
+      ? mrpAssessment?.suspicious === true
+      : existing?.mrpSuspicious,
     targetPrice: existing?.targetPrice,
     targetPriceReached,
     targetAlertEnabled: existing?.targetAlertEnabled,
@@ -291,6 +332,17 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
     capturedAt: now,
     createdAt: now
   });
+
+  if (existing && priorPrice != null && snapshot.price !== priorPrice) {
+    await recordPriceEvent(db, {
+      productId,
+      userId: existing.userId,
+      fromPrice: priorPrice,
+      toPrice: snapshot.price,
+      currency: snapshot.currency,
+      observedAt: now
+    });
+  }
 
   // Email reminders are best-effort and after persistence: the in-app event is
   // already saved, and a delivery failure is recorded on the event without
@@ -344,6 +396,19 @@ export async function scanAndSaveProduct(inputUrl: string, userId?: string): Pro
   for (const pending of pendingEmails) {
     const status = await sendAlertEmail(pending.input);
     await updateAlertEmailStatus(pending.eventId, status);
+    // Browser push is best-effort and only attempted when VAPID is configured;
+    // the in-app alert is already durably stored.
+    await sendAlertPush({
+      userId: pending.input.userId,
+      kind: pending.input.kind,
+      productId: pending.input.productId,
+      productTitle: pending.input.productTitle,
+      currency: pending.input.currency,
+      observedPrice: pending.input.observedPrice,
+      target: pending.input.target,
+      baseline: pending.input.baseline,
+      dropPercent: pending.input.dropPercent
+    }).catch(() => undefined);
   }
 
   return {

@@ -3,8 +3,8 @@ import { loadAlertEvents } from "@/lib/alerts";
 import { ensureUserEmail } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
 import { queryWatchlist, watchlistSummary } from "@/lib/watchlist";
-import type { ProductStatus } from "@/lib/watchlist";
-import type { AlertEventView, ProductDocument } from "@/lib/types";
+import type { ProductStatus, ProductWithInsight } from "@/lib/watchlist";
+import type { AlertEventView } from "@/lib/types";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import { ClaimWatchlist } from "@/components/ClaimWatchlist";
 import { TrackForm } from "@/components/TrackForm";
@@ -13,7 +13,6 @@ import type { WatchlistProduct } from "@/components/WatchlistTable";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { SiteFooter } from "@/components/SiteFooter";
 import { AuthButton } from "@/components/AuthButton";
-import { RecentDrops } from "@/components/RecentDrops";
 import { Icon, LogoMark } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
@@ -96,7 +95,6 @@ export default async function Home({ searchParams }: Props) {
           <div className="hero-kicker"><span className="kicker-dot" aria-hidden="true" /> Price history for online shopping</div>
           <h1>Track prices <em>before you buy.</em></h1>
           <p className="hero-copy">Paste a product link to see its price history.</p>
-          <RecentDrops />
         </div>
 
         <div className="hero-visual">
@@ -191,7 +189,7 @@ async function loadAlerts(userId: string): Promise<AlertEventView[]> {
   }
 }
 
-function serializeProduct(product: ProductDocument & { status: ProductStatus }): WatchlistProduct {
+function serializeProduct(product: ProductWithInsight & { status: ProductStatus }): WatchlistProduct {
   return {
     ...product,
     _id: product._id?.toString() ?? "",
