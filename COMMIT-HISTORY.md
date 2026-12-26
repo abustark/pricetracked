@@ -7,7 +7,16 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.13`** (head is `2.2.12` — see below)
+> - **`main` → `2.2.14`** (head is `2.2.13` — see below)
+
+### 2.2.13 - add detailed UI/UX upgrade plan
+
+- **Date**: 2026-12-26
+- **Why**: owner asked for a thorough, research-backed, elongated plan to upgrade the entire PriceTracked UI/UX into a modern 2026 interactive design language (transparent/liquid glass-inspired, subtle animation, PC + mobile) using audits from parallel sub-agents.
+- **Changes**:
+  - `UI-UX-UPGRADE-PLAN.md` (new): full plan covering audit synthesis (UI/UX flows, accessibility WCAG 2.2 AA, motion/performance, CSS/design system, mobile/PWA, content/trust/SEO), benchmark + OS design-language research (Liquid Glass iOS 26/27, Material 3 Expressive, One UI, ColorOS), "Warm Liquid Glass" design direction, complete design-token spec, IA/navigation shell, page-by-page blueprints, component catalog, motion system, responsive/mobile/PWA plan, accessibility acceptance criteria, performance budgets, content/SEO plan, backend implications, 8-phase roadmap (Phase 0–7), QA/test plan, risks and owner decisions.
+  - `package.json` version `2.2.13`.
+- **Verification**: plan/documentation only; no app code changed and no local gates run this turn per repo rule 2.
 
 ### 2.2.12 - fix production build failure and configure PriceTracked Vercel env
 
