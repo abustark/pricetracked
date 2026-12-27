@@ -12,8 +12,9 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
-    await expect(page.getByLabel("Product URL").first()).toBeVisible();
-    await expect(page.getByRole("button", { name: "Track price" }).first()).toBeVisible();
+    const main = page.locator("main.home-shell");
+    await expect(main.getByLabel("Product URL")).toBeVisible();
+    await expect(main.getByRole("button", { name: "Track price" })).toBeVisible();
   });
 
   test("skip link is the first keyboard stop and jumps to main content", async ({ page }) => {
@@ -27,16 +28,21 @@ test.describe("PriceTracked browser smoke", () => {
 
   test("theme switch toggles the document theme and persists", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /Track prices/i })).toBeVisible();
     const html = page.locator("html");
-    const before = await html.getAttribute("data-theme");
+    const themeSwitch = page.locator("header .theme-switch").first();
 
-    await page.locator(".theme-switch").click();
-    const after = await html.getAttribute("data-theme");
-    expect(after).not.toBe(before);
-    expect(["light", "dark"]).toContain(after);
+    await expect(html).toHaveAttribute("data-theme-pref", "system");
+    await themeSwitch.click();
+    await expect(html).toHaveAttribute("data-theme-pref", "light");
+    await expect(html).toHaveAttribute("data-theme", "light");
+
+    await themeSwitch.click();
+    await expect(html).toHaveAttribute("data-theme-pref", "dark");
+    await expect(html).toHaveAttribute("data-theme", "dark");
 
     await page.reload();
-    await expect(html).toHaveAttribute("data-theme", after!);
+    await expect(html).toHaveAttribute("data-theme", "dark");
   });
 
   test("nav link reaches the how-it-works page", async ({ page }) => {
@@ -49,6 +55,7 @@ test.describe("PriceTracked browser smoke", () => {
 
   test("header quick-add sheet opens and closes with Escape", async ({ page }) => {
     await page.goto("/");
+    await expect(page.getByRole("heading", { level: 1, name: /Track prices/i })).toBeVisible();
     const trigger = page.getByRole("button", { name: "Quick add" });
     await trigger.click();
     const dialog = page.getByRole("dialog");
@@ -112,7 +119,7 @@ test.describe("PriceTracked browser smoke", () => {
   });
 
   test("share page with an unknown token shows the 404 page", async ({ page }) => {
-    const response = await page.goto("/share/invalid-share-token-0000");
+    const response = await page.goto("/share/bad-token");
     expect(response?.status()).toBe(404);
     await expect(page.getByRole("heading", { level: 1, name: "This trail went cold." })).toBeVisible();
   });

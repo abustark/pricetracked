@@ -1,4 +1,4 @@
-import { cache } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ObjectId } from "mongodb";
@@ -30,6 +30,7 @@ import { RescanButton } from "@/components/RescanButton";
 import { ResetHistoryButton } from "@/components/ResetHistoryButton";
 import { SharePanel } from "@/components/SharePanel";
 import { SiteFooter } from "@/components/SiteFooter";
+import { Skeleton } from "@/components/Skeleton";
 import { TargetPriceAlert } from "@/components/TargetPriceAlert";
 
 export const dynamic = "force-dynamic";
@@ -139,6 +140,37 @@ export default async function ProductPage({ params }: Props) {
   }
 
   const { product, viewer } = lookup;
+
+  return (
+    <>
+      <AppHeader />
+      <main className="shell product-page" id="main-content" tabIndex={-1}>
+        <Suspense fallback={<ProductSkeleton />}>
+          <ProductDetail id={id} product={product} viewer={viewer} />
+        </Suspense>
+      </main>
+      <SiteFooter />
+    </>
+  );
+}
+
+function ProductSkeleton() {
+  return (
+    <div className="route-loading" aria-busy="true" aria-label="Loading product">
+      <Skeleton className="skeleton-hero" />
+      <Skeleton className="skeleton-panel" />
+      <Skeleton className="skeleton-panel" />
+    </div>
+  );
+}
+
+type ProductDetailProps = {
+  id: string;
+  product: ProductDocument;
+  viewer: Awaited<ReturnType<typeof getViewer>>;
+};
+
+async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
   const productId = product._id!;
 
   const [samples, fullRange, priceEvents, compareLinks] = await Promise.all([
@@ -218,8 +250,6 @@ export default async function ProductPage({ params }: Props) {
 
   return (
     <>
-      <AppHeader />
-      <main className="shell product-page" id="main-content" tabIndex={-1}>
         <div className="product-breadcrumb">
           <BackButton fallbackHref="/" label="Back" />
           <span className="muted" aria-hidden="true">/</span>
@@ -431,8 +461,6 @@ export default async function ProductPage({ params }: Props) {
         </details>
 
         <MobileActionBar price={product.lastPrice} currency={product.currency} storeUrl={product.normalizedUrl} />
-      </main>
-      <SiteFooter />
     </>
   );
 }

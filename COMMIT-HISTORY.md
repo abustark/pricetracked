@@ -21,9 +21,11 @@ This document tracks every commit following the `2.0.x` versioning schema:
   - `lib/watchlist.ts`: renamed duplicated `products` variable in `queryWatchlist` (`productsWithSparklines`) so the query compiles.
   - `tests/ownership.test.ts`: pass a `Request` to `ALERTS_GET(request("/api/alerts"))` after the GET handler gained a request parameter.
   - `tests/tokens.test.ts`: strip CSS comments and regex-parse custom properties, and composite translucent dark-theme soft backgrounds over `--bg` before computing contrast.
+  - `app/(home)/page.tsx` + `app/(home)/loading.tsx`: moved the home page into a route group so its skeleton boundary no longer wraps product/share routes; removed `app/products/[id]/loading.tsx` and moved the product skeleton into a post-validation `<Suspense>` boundary so `notFound()` returns a real 404 instead of a streamed 200.
+  - `tests/e2e/smoke.spec.ts`: scope home tracker assertions to the visible home main shell; wait for streamed content before theme/quick-add interactions; theme test verifies System→Light→Dark via `data-theme-pref`; use a pattern-invalid share token to avoid a database dependency.
   - `AGENTS.md`: added execution rule 6 — always check GitHub Actions CI after pushing a major/meaningful change, inspect failed logs, fix, and re-check until green before reporting completion.
   - `package.json` version `2.2.15`.
-- **Verification**: local `bun run lint` clean, `bun run typecheck` clean, `bun run test` (282 tests) green after token test fix, `bun run build` succeeded; GitHub Actions CI checked for the pushed commit.
+- **Verification**: local `bun run lint` clean, `bun run typecheck` clean, `bun run test` (282 tests) green after token test fix, `bun run build` succeeded, and `bun run test:e2e` passed all 13 smoke checks (run locally with `PLAYWRIGHT_CHANNEL=chrome`); GitHub Actions CI checked for the pushed commit until green.
 
 ### 2.2.14 - implement full UI/UX upgrade (Warm Liquid Glass)
 
