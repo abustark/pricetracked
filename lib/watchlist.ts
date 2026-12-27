@@ -149,13 +149,13 @@ export async function queryWatchlist(userId: string, query: WatchlistQuery = {})
 
   const pageProducts = sorted.slice(start, start + limit);
   const sparklines = await loadSparklines(pageProducts.map((product) => product._id));
-  const products = pageProducts.map((product) => ({
+  const productsWithSparklines = pageProducts.map((product) => ({
     ...product,
     sparkline: product._id ? sparklines.get(product._id.toString()) : undefined
   }));
 
   return {
-    products,
+    products: productsWithSparklines,
     total,
     stores: [...new Set(all.map((product) => product.store))].sort()
   };

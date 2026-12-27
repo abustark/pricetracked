@@ -7,7 +7,23 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.15`** (head is `2.2.14` — see below)
+> - **`main` → `2.2.16`** (head is `2.2.15` — see below)
+
+### 2.2.15 - fix CI lint failure and add mandatory CI check rule
+
+- **Date**: 2026-12-27
+- **Why**: `2.2.14` CI failed at lint (blocking the production deploy so the new UI never went live); owner asked to fix the CI issue and always check CI after meaningful pushes.
+- **Changes**:
+  - `app/offline/page.tsx`: replaced raw `<a href="/">` with `next/link` `<Link href="/">` (fixes `@next/next/no-html-link-for-pages` lint error).
+  - `components/AlertsPanel.tsx`: capture `deleteTimers.current` inside the mount effect before cleanup, removing the `react-hooks/exhaustive-deps` warning.
+  - `lib/chart-scale.ts` + `components/PriceChart.tsx`: `timeScaleX` now accepts separate `endPadding` (defaulting to `padding`) so the chart's 66px left / 20px right padding typechecks while preserving existing 3-argument behavior.
+  - `lib/store-shared.ts` + `lib/stores.ts`: export `EMBEDDED_URL_PATTERNS` for the short-link resolver.
+  - `lib/watchlist.ts`: renamed duplicated `products` variable in `queryWatchlist` (`productsWithSparklines`) so the query compiles.
+  - `tests/ownership.test.ts`: pass a `Request` to `ALERTS_GET(request("/api/alerts"))` after the GET handler gained a request parameter.
+  - `tests/tokens.test.ts`: strip CSS comments and regex-parse custom properties, and composite translucent dark-theme soft backgrounds over `--bg` before computing contrast.
+  - `AGENTS.md`: added execution rule 6 — always check GitHub Actions CI after pushing a major/meaningful change, inspect failed logs, fix, and re-check until green before reporting completion.
+  - `package.json` version `2.2.15`.
+- **Verification**: local `bun run lint` clean, `bun run typecheck` clean, `bun run test` (282 tests) green after token test fix, `bun run build` succeeded; GitHub Actions CI checked for the pushed commit.
 
 ### 2.2.14 - implement full UI/UX upgrade (Warm Liquid Glass)
 

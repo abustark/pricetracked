@@ -155,7 +155,7 @@ describe("alert route ownership", () => {
   it("requires a signed-in viewer to list alerts", async () => {
     getViewerMock.mockResolvedValue(signedOut);
 
-    const response = await ALERTS_GET();
+    const response = await ALERTS_GET(request("/api/alerts"));
 
     expect(response.status).toBe(401);
   });

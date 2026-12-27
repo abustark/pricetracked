@@ -68,9 +68,10 @@ export function AlertsPanel({
 
   useEffect(() => {
     setToday(new Date().toDateString());
+    const timers = deleteTimers.current;
     return () => {
-      for (const timer of deleteTimers.current.values()) clearTimeout(timer);
-      deleteTimers.current.clear();
+      for (const timer of timers.values()) clearTimeout(timer);
+      timers.clear();
     };
   }, []);
 

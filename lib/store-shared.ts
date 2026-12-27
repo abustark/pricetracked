@@ -37,7 +37,7 @@ export const MAX_SHORT_LINK_HOPS = 5;
 export const SHORT_LINK_BODY_CAP = 64_000;
 export const STORE_DOMAINS = ["amazon\\.in", "flipkart\\.com", "myntra\\.com", "ajio\\.com"];
 
-const EMBEDDED_URL_PATTERNS: RegExp[] = [
+export const EMBEDDED_URL_PATTERNS: RegExp[] = [
   /<meta[^>]+http-equiv\s*=\s*["']?refresh["']?[^>]*content\s*=\s*["'][^"']*?url=([^"'>\s]+)/i,
   /<meta[^>]+content\s*=\s*["'][^"']*?url=([^"'>\s]+)[^>]*http-equiv\s*=\s*["']?refresh/i,
   /<link[^>]+rel\s*=\s*["'][^"']*canonical[^"']*["'][^>]*href\s*=\s*["']([^"']+)["']/i,

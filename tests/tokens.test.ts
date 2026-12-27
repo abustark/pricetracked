@@ -7,17 +7,13 @@ const cssPath = fileURLToPath(new URL("../app/globals.css", import.meta.url));
 type Rgba = { r: number; g: number; b: number; a: number };
 
 function parseBlock(selector: string): Record<string, string> {
-  const css = readFileSync(cssPath, "utf8");
+  const css = readFileSync(cssPath, "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
   const escaped = selector.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const match = css.match(new RegExp(`${escaped}\\s*\\{([\\s\\S]*?)\\}`));
   if (!match) return {};
   const vars: Record<string, string> = {};
-  for (const line of match[1].split(";")) {
-    const index = line.indexOf(":");
-    if (index === -1) continue;
-    const name = line.slice(0, index).trim();
-    const value = line.slice(index + 1).trim();
-    if (name.startsWith("--")) vars[name] = value;
+  for (const match2 of match[1].matchAll(/(--[\w-]+)\s*:\s*([^;]+)/g)) {
+    vars[match2[1]] = match2[2].trim();
   }
   return vars;
 }
@@ -79,9 +75,12 @@ function resolve(vars: Record<string, string>, name: string): Rgba {
 }
 
 function pairContrast(vars: Record<string, string>, fg: string, bg: string): number {
-  const bgColor = resolve(vars, bg);
-  const fgColor = resolve(vars, fg);
-  return contrast(composite(fgColor, bgColor), bgColor);
+  const baseColor = resolve(vars, "--bg");
+  const rawBg = resolve(vars, bg);
+  const bgColor = rawBg.a < 1 ? composite(rawBg, baseColor) : rawBg;
+  const rawFg = resolve(vars, fg);
+  const fgColor = rawFg.a < 1 ? composite(rawFg, bgColor) : rawFg;
+  return contrast(fgColor, bgColor);
 }
 
 const PAIRS: [string, string][] = [

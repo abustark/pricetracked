@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 
 export const metadata: Metadata = {
   title: "Offline",
@@ -19,9 +20,9 @@ export default function OfflinePage() {
           Reconnect to load fresh observed prices and alerts.
         </p>
         <div className="notfound-actions">
-          <a className="button button-primary" href="/">
+          <Link className="button button-primary" href="/">
             Try again
-          </a>
+          </Link>
         </div>
         <p className="support-line">
           Already-installed app? The shell opened from your device; live prices return with your

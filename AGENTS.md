@@ -14,6 +14,8 @@ These rules are mandatory for any AI agent working in this repository.
 
 5. **Use Bun, not npm.** Install dependencies with `bun install` and run scripts with `bun run <script>` (one-off executions via `bun x`/`bunx`); never use `npm`, `npm run`, `npm ci`, or `npx` in this repo. The `package.json` scripts are unchanged — only the runner changes. The CI workflow still uses npm unless the owner asks to switch it.
 
+6. **Always check CI after pushing.** For every major update or meaningful change, after pushing to `origin/main`, check the GitHub Actions CI run for that commit (`gh run list --limit 5`, then `gh run view <run-id>` / `gh run view <run-id> --log-failed`) and wait for it to finish. If CI fails, read the failed logs, fix the issue, push the fix (folded into the same version number), and re-check CI until it is green. Do not report the work as complete while CI is red or still running.
+
 ## Commit Naming & Versioning (strict)
 
 1. Every commit follows this versioning structure: `2.0.1`, `2.0.2`, ..., `2.0.9`, `2.0.10` ➔ rolls over to `2.1.0`; then `2.1.1`, ..., `2.1.10` ➔ rolls over to `2.2.0`, etc. The third number NEVER exceeds `.10`.
