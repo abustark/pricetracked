@@ -17,7 +17,15 @@ export async function POST(request: Request, { params }: Params) {
     return NextResponse.json({ error: "Sign in required." }, { status: 401 });
   }
 
-  const token = await createShareToken(new ObjectId(id), viewer.userId);
+  let rotate = false;
+  try {
+    const body = (await request.json()) as { rotate?: unknown } | null;
+    rotate = body?.rotate === true;
+  } catch {
+    rotate = false;
+  }
+
+  const token = await createShareToken(new ObjectId(id), viewer.userId, { rotate });
   if (!token) {
     return NextResponse.json({ error: "Product not found." }, { status: 404 });
   }

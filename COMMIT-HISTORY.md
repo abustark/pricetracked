@@ -7,7 +7,30 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.14`** (head is `2.2.13` — see below)
+> - **`main` → `2.2.15`** (head is `2.2.14` — see below)
+
+### 2.2.14 - implement full UI/UX upgrade (Warm Liquid Glass)
+
+- **Date**: 2026-12-27
+- **Why**: owner asked to implement the full approved `UI-UX-UPGRADE-PLAN.md` (Phases 0–7) while preserving the warm cream + teal identity in a 2026 "Warm Liquid Glass" style, keeping free-tier/Hobby/observed-only guardrails and all existing features.
+- **Design system & shell**:
+  - `app/globals.css`: complete new semantic-token stylesheet (light/dark AA-safe pairs incl. `--on-accent`, radii/spacing/motion/z-index tokens, glass materials with solid fallbacks, fluid type, reduced-motion/reduced-transparency/contrast/forced-colors/print support).
+  - `app/layout.tsx`: Geist + Fraunces only, title template, root metadata/viewport, inline pre-paint theme/glass script, skip link, `AppearanceBoot`, `ToastProvider` wrapping `ServiceWorkerRegister`.
+  - New primitives/shell: `AppHeader` (sticky glass header + `NavLinks` active pills + unread badge + `QuickAddSheet` + `AuthButton` + `ThemeToggle`), `MobileTabBar` (floating tabs + center quick-add), `SiteFooter`, `Toast` live-region provider, `ConfirmDialog`, `SegmentedControl`, `Sparkline`, `Skeleton`, `ProductImage`, `BackButton`, `AppearanceBoot`, `lib/theme.ts` single theme/glass store.
+  - Every page shell uses shared header/footer siblings around `<main id="main-content">`; loading/error/offline routes added (`app/loading.tsx`, route `loading.tsx` files, `app/error.tsx`, `app/global-error.tsx`, `app/offline/page.tsx`).
+- **Pages & features**:
+  - Home: signed-out landing redesigned (compact hero, tracker card, abstract observed-history visual with no realistic numbers, read-only sample-shape preview, trust band, no fake chart, JSON-LD `WebApplication`); workspace dashboard with KPI strip, compact alert strip, card/table watchlist with sparklines, next-check ETA, optimistic undo, skeletons and empty/onboarding states; formatter/store helpers shared (`lib/format.ts`, `lib/store-shared.ts`).
+  - Product detail: decision-first layout with merged advice/insight, sticky `MobileActionBar`, rewritten keyboard-accessible SVG `PriceChart` (range tabs, crosshair/tooltip, data-list alternative, downsampling via `lib/chart-utils.ts`), `ProductHistoryTabs` (recent scans / price-change timeline), `TargetPriceAlert`, compare/share panels, danger zone; signed-out visitors get an honest sign-in prompt instead of a generic 404.
+  - Alerts: `/alerts` inbox redesign + API support for filter/page/limit, unread count, read/unread toggle and dismiss; nav unread badge data.
+  - Settings: sectioned `/settings` with sticky sub-nav, theme + glass controls, notifications/PWA/push honest states, account sign-out server action, `AccountDataPanel` with JSON export + confirm-guarded account deletion; `lib/account.ts`, `app/actions/account.ts`, `app/api/account/export/route.ts`, `app/api/account/route.ts`.
+  - Share: restyled read-only page with full-range observed summary + display-window parity with owner page (`tests/share-samples.test.ts`), header/footer landmarks, refreshed share + root OG images.
+  - How it works / legal / 404: rewritten how-it-works (TOC, 6 sections, alert rules, FAQ, JSON-LD), updated privacy/terms (push, share, local theme/glass storage, data export/delete), branded 404 with quick links.
+  - Backend honesty fixes: `lib/schedule.ts` 3-hour stale grace + round-robin due ordering + default cron batch 20; `lib/watchlist.ts` trims DTO, adds filters/status/sparkline/real-drop summary; share rotate helper; `next-auth/react` removed from settings.
+- **PWA/SEO/tests/docs**:
+  - Manifest v2 (`id`, `display_override`, shortcuts, categories, lang), service worker v2 (cache-first static assets, SWR icons/manifest/fonts, network-only HTML/API/auth, offline fallback, waiting-worker update toast), `vercel.json` cache/security headers, `app/sitemap.ts`, `app/robots.ts`, callback route noindex.
+  - Tests updated/added: schedule default 20, watchlist `realDrops`, `chart-utils`, token contrast, theme store, alert filters, share-sample parity; Playwright smoke extended (skip link, quick-add sheet, settings theme/glass, mobile tab bar, offline, share 404); `scripts/smoke.mjs` checks manifest/SW/offline/robots/sitemap/API auth.
+  - Docs refreshed: `README.md`, `PROJECT-INFO.md`, `OWNER-DECISIONS.md` (§5 UI/UX decisions); `package.json` version `2.2.14`.
+- **Verification**: local gates/tests/screenshots not run this turn per repo rule 2 — available on owner request; pushing triggers CI and the production deployment.
 
 ### 2.2.13 - add detailed UI/UX upgrade plan
 

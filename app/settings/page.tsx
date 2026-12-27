@@ -1,23 +1,20 @@
-import Link from "next/link";
 import type { Metadata } from "next";
 import { getLowDropPercent } from "@/lib/deal-alerts";
 import { isEmailConfigured } from "@/lib/email";
+import { getPushPublicKey, isPushConfigured } from "@/lib/push";
 import { ensureUserEmail, getUserEmailPreferences } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
-import { AuthButton } from "@/components/AuthButton";
-import { BackButton } from "@/components/BackButton";
-import { SettingsPanel } from "@/components/SettingsPanel";
+import { AccountDataPanel } from "@/components/AccountDataPanel";
+import { AppHeader } from "@/components/AppHeader";
 import { PushSettings } from "@/components/PushSettings";
-import { getPushPublicKey, isPushConfigured } from "@/lib/push";
+import { SettingsPanel } from "@/components/SettingsPanel";
 import { SiteFooter } from "@/components/SiteFooter";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { LogoMark } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Settings - PriceTracked",
-  description: "Appearance, account and email reminder settings for PriceTracked."
+  title: "Settings",
+  description: "Appearance, notification, account and data settings for PriceTracked."
 };
 
 export default async function SettingsPage() {
@@ -37,49 +34,45 @@ export default async function SettingsPage() {
   }
 
   return (
-    <main className="shell" id="main-content">
-      <BackButton />
-      <header className="topbar">
-        <Link className="brand" href="/" aria-label="PriceTracked home">
-          <LogoMark />
-          <span>PriceTracked</span>
-        </Link>
-        <nav className="main-nav" aria-label="Main navigation">
-          <Link href="/how-it-works">How it works</Link>
-          <Link href="/#watchlist">Watchlist</Link>
-          <Link href="/alerts">Alerts</Link>
+    <>
+      <AppHeader />
+      <main className="shell settings-page" id="main-content" tabIndex={-1}>
+        <header className="settings-head">
+          <p className="eyebrow">Preferences</p>
+          <h1>Settings</h1>
+          <p>
+            Choose how PriceTracked looks, manage notification delivery, your Google connection and
+            the data tied to your account.
+          </p>
+        </header>
+
+        <nav className="settings-subnav" aria-label="Settings sections">
+          <a href="#appearance">Appearance</a>
+          <a href="#notifications">Notifications</a>
+          <a href="#account">Account</a>
+          <a href="#data">Data</a>
         </nav>
-        <div className="top-actions">
-          <AuthButton session={viewer.session} />
-          <ThemeToggle />
+
+        <div className="settings-grid">
+          <SettingsPanel
+            session={viewer.session}
+            signedIn={viewer.signedIn}
+            initialEmailAlertsEnabled={emailAlertsEnabled}
+            initialEmail={email}
+            dropPercent={getLowDropPercent()}
+            emailDeliveryConfigured={isEmailConfigured()}
+          />
+
+          <PushSettings
+            signedIn={viewer.signedIn && Boolean(viewer.userId)}
+            configured={isPushConfigured()}
+            publicKey={getPushPublicKey()}
+          />
+
+          <AccountDataPanel signedIn={viewer.signedIn} />
         </div>
-      </header>
-
-      <article className="legal-page">
-        <p className="eyebrow">Preferences</p>
-        <h1>Settings</h1>
-        <p>
-          Choose how PriceTracked looks, manage your Google account connection and control email
-          reminders.
-        </p>
-      </article>
-
-      <SettingsPanel
-        session={viewer.session}
-        signedIn={viewer.signedIn}
-        initialEmailAlertsEnabled={emailAlertsEnabled}
-        initialEmail={email}
-        dropPercent={getLowDropPercent()}
-        emailDeliveryConfigured={isEmailConfigured()}
-      />
-
-      <PushSettings
-        signedIn={viewer.signedIn && Boolean(viewer.userId)}
-        configured={isPushConfigured()}
-        publicKey={getPushPublicKey()}
-      />
-
+      </main>
       <SiteFooter />
-    </main>
+    </>
   );
 }

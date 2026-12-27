@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 
 export const runtime = "edge";
-export const alt = "PriceTracked - price history for online shopping";
+export const alt = "PriceTracked - observed price history for online shopping";
 export const size = { width: 1200, height: 630 };
 export const contentType = "image/png";
 
@@ -16,9 +16,9 @@ export default function OpengraphImage() {
           flexDirection: "column",
           justifyContent: "space-between",
           padding: 72,
-          color: "#effcf8",
+          color: "#1c2b28",
           background:
-            "radial-gradient(circle at 88% 12%, rgba(25, 182, 154, 0.22), transparent 420px), linear-gradient(135deg, #0a1917 0%, #123b37 100%)",
+            "radial-gradient(circle at 85% 10%, rgba(11, 124, 112, 0.18), transparent 440px), radial-gradient(circle at 8% 92%, rgba(196, 138, 72, 0.16), transparent 380px), #f7f4ec",
           fontFamily: "sans-serif"
         }}
       >
@@ -51,17 +51,76 @@ export default function OpengraphImage() {
               />
             </svg>
           </div>
-          <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: -1 }}>PriceTracked</span>
+          <span style={{ fontSize: 34, fontWeight: 700, letterSpacing: -1, color: "#123b37" }}>
+            PriceTracked
+          </span>
         </div>
 
-        <div style={{ display: "flex", flexDirection: "column", gap: 20 }}>
-          <div style={{ fontSize: 76, fontWeight: 700, letterSpacing: -3, lineHeight: 1.02 }}>
-            Track prices
-            <br />
-            before you buy.
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 40 }}>
+          <div style={{ display: "flex", flexDirection: "column", gap: 18, maxWidth: 640 }}>
+            <div style={{ fontSize: 68, fontWeight: 700, letterSpacing: -2.5, lineHeight: 1.04, color: "#123b37" }}>
+              Observed price
+              <br />
+              history, not
+              <br />
+              inflated MRP.
+            </div>
+            <div style={{ fontSize: 23, color: "#52605c" }}>
+              Real drops measured only against genuine scans.
+            </div>
           </div>
-          <div style={{ fontSize: 24, color: "#a9d8ce" }}>
-            Price history for Amazon · Flipkart · Myntra · AJIO
+
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              gap: 18,
+              width: 400,
+              padding: 26,
+              borderRadius: 28,
+              background: "rgba(255, 255, 255, 0.72)",
+              border: "1px solid rgba(11, 124, 112, 0.22)"
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16, color: "#52605c" }}>
+              <span style={{ fontWeight: 600 }}>Observed trail</span>
+              <span
+                style={{
+                  padding: "4px 10px",
+                  borderRadius: 999,
+                  background: "rgba(11, 124, 112, 0.12)",
+                  color: "#0b6b5f",
+                  fontWeight: 600
+                }}
+              >
+                Genuine scans
+              </span>
+            </div>
+            <svg width="348" height="130" viewBox="0 0 348 130" fill="none">
+              <path
+                d="M4 104h340"
+                stroke="rgba(11,124,112,0.16)"
+                strokeWidth="2"
+                strokeDasharray="6 6"
+              />
+              <path
+                d="M8 92 C48 86 64 64 96 68 C132 72 148 44 184 50 C220 56 240 26 272 34 C302 42 318 20 342 28 L342 126 L8 126 Z"
+                fill="rgba(11,124,112,0.12)"
+              />
+              <path
+                d="M8 92 C48 86 64 64 96 68 C132 72 148 44 184 50 C220 56 240 26 272 34 C302 42 318 20 342 28"
+                stroke="#0b7c70"
+                strokeWidth="5"
+                strokeLinecap="round"
+              />
+              <circle cx="342" cy="28" r="7" fill="#0b7c70" />
+            </svg>
+            <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+              <span style={{ fontSize: 15, color: "#52605c" }}>Usual price baseline</span>
+              <span style={{ fontSize: 24, fontWeight: 700, color: "#123b37" }}>
+                75th percentile of observed history
+              </span>
+            </div>
           </div>
         </div>
       </div>

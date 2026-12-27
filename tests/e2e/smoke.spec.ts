@@ -12,8 +12,17 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
-    await expect(page.getByLabel("Product URL")).toBeVisible();
-    await expect(page.getByRole("button", { name: "Track price" })).toBeVisible();
+    await expect(page.getByLabel("Product URL").first()).toBeVisible();
+    await expect(page.getByRole("button", { name: "Track price" }).first()).toBeVisible();
+  });
+
+  test("skip link is the first keyboard stop and jumps to main content", async ({ page }) => {
+    await page.goto("/");
+    await page.keyboard.press("Tab");
+    const skip = page.getByRole("link", { name: "Skip to content" });
+    await expect(skip).toBeFocused();
+    await skip.press("Enter");
+    await expect(page).toHaveURL(/#main-content$/);
   });
 
   test("theme switch toggles the document theme and persists", async ({ page }) => {
@@ -38,6 +47,20 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(page.getByRole("heading", { level: 1, name: "How it works" })).toBeVisible();
   });
 
+  test("header quick-add sheet opens and closes with Escape", async ({ page }) => {
+    await page.goto("/");
+    const trigger = page.getByRole("button", { name: "Quick add" });
+    await trigger.click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("heading", { name: "Paste a product link" })).toBeVisible();
+    await expect(dialog.getByLabel("Product URL")).toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(trigger).toBeFocused();
+  });
+
   test("standalone alerts and settings pages render", async ({ page }) => {
     await page.goto("/alerts");
     await expect(page.getByRole("heading", { level: 1, name: "Alerts" })).toBeVisible();
@@ -49,12 +72,49 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(page.getByRole("heading", { level: 2, name: "Account" })).toBeVisible();
   });
 
+  test("settings appearance controls update theme and glass and persist", async ({ page }) => {
+    await page.goto("/settings");
+    const html = page.locator("html");
+
+    await page.getByRole("radiogroup", { name: "Theme" }).getByRole("radio", { name: /Dark/ }).click();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+
+    await page.getByRole("radiogroup", { name: "Glass intensity" }).getByRole("radio", { name: /Solid/ }).click();
+    await expect(html).toHaveAttribute("data-glass", "solid");
+
+    await page.reload();
+    await expect(html).toHaveAttribute("data-theme", "dark");
+    await expect(html).toHaveAttribute("data-glass", "solid");
+  });
+
+  test("mobile tab bar is visible and navigates between pages", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+
+    const tabbar = page.getByRole("navigation", { name: "Mobile navigation" });
+    await expect(tabbar).toBeVisible();
+    await tabbar.getByRole("link", { name: "Alerts" }).click();
+    await expect(page).toHaveURL(/\/alerts$/);
+    await expect(page.getByRole("heading", { level: 1, name: "Alerts" })).toBeVisible();
+  });
+
   test("legal pages render", async ({ page }) => {
     await page.goto("/privacy");
     await expect(page.getByRole("heading", { level: 1, name: /Privacy/i })).toBeVisible();
 
     await page.goto("/terms");
     await expect(page.getByRole("heading", { level: 1, name: /Terms/i })).toBeVisible();
+  });
+
+  test("offline fallback page renders", async ({ page }) => {
+    await page.goto("/offline");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+  });
+
+  test("share page with an unknown token shows the 404 page", async ({ page }) => {
+    const response = await page.goto("/share/invalid-share-token-0000");
+    expect(response?.status()).toBe(404);
+    await expect(page.getByRole("heading", { level: 1, name: "This trail went cold." })).toBeVisible();
   });
 
   test("invalid product id returns a real 404 page", async ({ page }) => {

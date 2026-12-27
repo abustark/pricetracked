@@ -222,6 +222,6 @@ describe("watchlistSummary", () => {
 
     const summary = await watchlistSummary(USER_ID);
 
-    expect(summary).toEqual({ tracking: 4, reached: 2, attention: 2 });
+    expect(summary).toEqual({ tracking: 4, reached: 2, attention: 2, realDrops: 0 });
   });
 });

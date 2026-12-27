@@ -1,21 +1,54 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type KeyboardEvent } from "react";
 import { useRouter } from "next/navigation";
-import { signOut } from "next-auth/react";
 import type { Session } from "next-auth";
+import { signOutAction } from "@/app/actions/account";
 import { Icon } from "@/components/Icons";
+import {
+  applyGlassPreference,
+  applyThemePreference,
+  getStoredGlass,
+  getStoredTheme,
+  subscribeAppearance,
+  type GlassPreference,
+  type ThemePreference
+} from "@/lib/theme";
 
-const THEMES = [
+const THEMES: { id: ThemePreference; label: string; hint: string }[] = [
   { id: "light", label: "Light", hint: "Bright, print-ready look" },
   { id: "dark", label: "Dark", hint: "Low-light reading" },
   { id: "system", label: "System", hint: "Follows your device preference" }
-] as const;
+];
 
-/**
- * Appearance (theme) and account panel. Theme preference is persisted
- * client-side exactly like the header toggle, so it works without a backend.
- */
+const GLASS: { id: GlassPreference; label: string; hint: string }[] = [
+  { id: "standard", label: "Standard", hint: "Balanced frosted glass" },
+  { id: "clear", label: "Clear", hint: "More transparent layers" },
+  { id: "solid", label: "Solid", hint: "Near-opaque surfaces" }
+];
+
+function radioKeyNav<T extends string>(
+  event: KeyboardEvent<HTMLDivElement>,
+  ids: T[],
+  current: T,
+  select: (id: T) => void
+) {
+  const index = Math.max(0, ids.indexOf(current));
+  let nextIndex = index;
+  if (event.key === "ArrowRight" || event.key === "ArrowDown") nextIndex = (index + 1) % ids.length;
+  else if (event.key === "ArrowLeft" || event.key === "ArrowUp") nextIndex = (index - 1 + ids.length) % ids.length;
+  else if (event.key === "Home") nextIndex = 0;
+  else if (event.key === "End") nextIndex = ids.length - 1;
+  else return;
+  event.preventDefault();
+  const next = ids[nextIndex];
+  select(next);
+  const group = event.currentTarget;
+  requestAnimationFrame(() => {
+    group.querySelector<HTMLElement>(`[data-radio-id="${next}"]`)?.focus();
+  });
+}
+
 export function SettingsPanel({
   session,
   signedIn,
@@ -32,13 +65,32 @@ export function SettingsPanel({
   emailDeliveryConfigured?: boolean;
 }) {
   const router = useRouter();
-  const [theme, setTheme] = useState<string>("light");
-  const [signingOut, setSigningOut] = useState(false);
+  const [theme, setTheme] = useState<ThemePreference>("system");
+  const [glass, setGlass] = useState<GlassPreference>("standard");
   const [emailAlertsEnabled, setEmailAlertsEnabled] = useState(initialEmailAlertsEnabled);
   const [savingEmail, setSavingEmail] = useState(false);
   const [emailStatus, setEmailStatus] = useState("");
   const [emailError, setEmailError] = useState("");
   const emailAddress = initialEmail || session?.user?.email || "";
+
+  useEffect(() => {
+    const sync = () => {
+      setTheme(getStoredTheme());
+      setGlass(getStoredGlass());
+    };
+    sync();
+    return subscribeAppearance(sync);
+  }, []);
+
+  function selectTheme(next: ThemePreference) {
+    setTheme(next);
+    applyThemePreference(next);
+  }
+
+  function selectGlass(next: GlassPreference) {
+    setGlass(next);
+    applyGlassPreference(next);
+  }
 
   async function handleEmailToggle() {
     const nextEnabled = !emailAlertsEnabled;
@@ -51,16 +103,17 @@ export function SettingsPanel({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ emailAlertsEnabled: nextEnabled })
       });
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        throw new Error("Could not save email alert preference.");
+        throw new Error(payload?.error || "Could not save email alert preference.");
       }
       setEmailAlertsEnabled(nextEnabled);
       setEmailStatus(
         nextEnabled
           ? emailDeliveryConfigured
             ? `Email alerts are on${emailAddress ? ` for ${emailAddress}` : ""}.`
-            : "Email alerts are on, but delivery isn't configured on this deployment yet — alerts stay in-app."
-          : "Email alerts are off — alerts still appear in your alert history."
+            : "Email alerts are on, but delivery isn't available right now — alerts stay in-app."
+          : "Email alerts are off — alerts still appear in your alert inbox."
       );
       router.refresh();
     } catch {
@@ -70,165 +123,184 @@ export function SettingsPanel({
     }
   }
 
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem("pricetracked-theme");
-      if (saved === "dark" || saved === "light" || saved === "system") {
-        setTheme(saved);
-      } else if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-        setTheme("dark");
-      }
-    } catch {
-      // localStorage can be unavailable in private modes — keep the default.
-    }
-  }, []);
-
-  function applyTheme(next: string) {
-    if (next === "system") {
-      const prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-      document.documentElement.dataset.theme = prefersDark ? "dark" : "light";
-    } else {
-      document.documentElement.dataset.theme = next;
-    }
-    try {
-      localStorage.setItem("pricetracked-theme", next);
-    } catch {
-      // Theme still applies for this view even if persistence is blocked.
-    }
-  }
-
-  async function handleSignOut() {
-    setSigningOut(true);
-    await signOut({ callbackUrl: "/" });
-    router.refresh();
-  }
+  const rearmPercent = Math.max(0, dropPercent - 5);
 
   return (
-    <div className="settings-grid">
-      <section className="panel" aria-labelledby="appearance-heading">
-        <div className="panel-heading-row">
-          <h2 id="appearance-heading">Appearance</h2>
-          <Icon name="sun" size={16} />
+    <>
+      <section className="settings-panel" id="appearance" aria-labelledby="appearance-heading">
+        <div className="settings-panel-head">
+          <span className="settings-icon"><Icon name="sun" size={17} /></span>
+          <div>
+            <h2 id="appearance-heading">Appearance</h2>
+            <p>Choose a theme and how much glass effect you want. Saved on this device and synced with the header.</p>
+          </div>
         </div>
-        <div className="theme-options" role="radiogroup" aria-label="Theme">
+
+        <div
+          className="theme-options"
+          role="radiogroup"
+          aria-label="Theme"
+          onKeyDown={(event) => radioKeyNav(event, THEMES.map((item) => item.id), theme, selectTheme)}
+        >
           {THEMES.map((option) => (
             <button
               key={option.id}
               type="button"
               role="radio"
               aria-checked={theme === option.id}
+              tabIndex={theme === option.id ? 0 : -1}
+              data-radio-id={option.id}
               className={`theme-option ${theme === option.id ? "is-active" : ""}`}
-              onClick={() => {
-                setTheme(option.id);
-                applyTheme(option.id);
-              }}
+              onClick={() => selectTheme(option.id)}
             >
+              <span className={`theme-option-swatch ${option.id}`} aria-hidden="true" />
               <strong>{option.label}</strong>
-              <small className="muted">{option.hint}</small>
+              <small>{option.hint}</small>
             </button>
           ))}
         </div>
+
+        <div
+          className="glass-options"
+          role="radiogroup"
+          aria-label="Glass intensity"
+          onKeyDown={(event) => radioKeyNav(event, GLASS.map((item) => item.id), glass, selectGlass)}
+        >
+          {GLASS.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              role="radio"
+              aria-checked={glass === option.id}
+              tabIndex={glass === option.id ? 0 : -1}
+              data-radio-id={option.id}
+              className={`glass-option ${glass === option.id ? "is-active" : ""}`}
+              onClick={() => selectGlass(option.id)}
+            >
+              <span className={`glass-swatch ${option.id}`} aria-hidden="true" />
+              {option.label}
+              <small>{option.hint}</small>
+            </button>
+          ))}
+        </div>
+
+        <p className="settings-note">
+          <strong>Motion:</strong> animations follow your device&apos;s reduced-motion setting.
+          <strong> Transparency:</strong> glass falls back to solid surfaces when your device asks
+          for reduced transparency or higher contrast.
+        </p>
       </section>
 
-      <section className="panel" aria-labelledby="account-heading">
-        <div className="panel-heading-row">
-          <h2 id="account-heading">Account</h2>
-          <Icon name="user" size={16} />
+      <section className="settings-panel" id="account" aria-labelledby="account-heading">
+        <div className="settings-panel-head">
+          <span className="settings-icon"><Icon name="user" size={17} /></span>
+          <div>
+            <h2 id="account-heading">Account</h2>
+            <p>Your identity and sign-in session.</p>
+          </div>
         </div>
         {signedIn ? (
           <div className="account-detail">
-            <strong>{session?.user?.name || session?.user?.email || "Signed in"}</strong>
-            <span className="muted">{session?.user?.email || "Google account"}</span>
-            <button
-              type="button"
-              className="button secondary"
-              onClick={handleSignOut}
-              disabled={signingOut}
-            >
-              <Icon name="logout" size={15} /> {signingOut ? "Signing out…" : "Sign out"}
-            </button>
+            <div className="account-identity">
+              <span className="identity-avatar" aria-hidden="true">
+                {(session?.user?.name || session?.user?.email || "U").slice(0, 1).toUpperCase()}
+              </span>
+              <div>
+                <strong>{session?.user?.name || session?.user?.email || "Signed in"}</strong>
+                <span>{session?.user?.email || "Google account"}</span>
+              </div>
+            </div>
+            <form action={signOutAction}>
+              <button type="submit" className="button button-secondary">
+                <Icon name="logout" size={15} /> Sign out
+              </button>
+            </form>
           </div>
         ) : (
-          <p className="muted account-detail">
-            You are browsing as a guest. Sign in with Google from the home page to keep your watchlist
-            and alerts tied to your account across devices and browsers.
-          </p>
+          <div className="account-detail">
+            <p>
+              You are browsing as a guest. Sign in with Google from the header to keep your watchlist
+              and alerts tied to your account across devices and browsers. Guest watchlists stay in
+              this browser and never send email.
+            </p>
+          </div>
         )}
       </section>
 
-      <section className="panel settings-wide" aria-labelledby="email-alerts-heading">
-        <div className="panel-heading-row">
-          <h2 id="email-alerts-heading">Email reminders</h2>
-          <Icon name="bell" size={16} />
+      <section className="settings-panel settings-wide" id="notifications" aria-labelledby="email-alerts-heading">
+        <div className="settings-panel-head">
+          <span className="settings-icon"><Icon name="bell" size={17} /></span>
+          <div>
+            <h2 id="email-alerts-heading">Email alerts</h2>
+            <p>Target and automatic low-price alerts, delivered honestly and only from genuine scans.</p>
+          </div>
         </div>
         {signedIn ? (
-          <div className="account-detail">
-            <p className="muted" style={{ margin: 0 }}>
-              {emailDeliveryConfigured ? (
-                <>
-                  Low-price and target alerts are emailed to{" "}
-                  <strong>{emailAddress || "your Google account email"}</strong> by default. Turn
-                  this off to keep them in-app only.
-                </>
-              ) : (
-                <>
-                  Email delivery isn&apos;t configured on this deployment yet, so reminders stay
-                  in-app for now. You can still choose whether alerts should be emailed
-                  {emailAddress ? ` to ${emailAddress}` : ""} once delivery is enabled.
-                </>
-              )}
-            </p>
+          <>
+            <div className="switch-row">
+              <div className="switch-copy">
+                <strong>Email me when an alert fires</strong>
+                <span>
+                  {emailAddress ? `Sent to ${emailAddress}. ` : ""}
+                  {emailDeliveryConfigured
+                    ? "Turn off at any time — alerts still appear in your inbox."
+                    : "Email delivery isn't available right now, so alerts stay in-app."}
+                </span>
+              </div>
+              <button
+                type="button"
+                role="switch"
+                aria-checked={emailAlertsEnabled}
+                aria-label="Email alerts"
+                className="switch"
+                onClick={handleEmailToggle}
+                disabled={savingEmail}
+              >
+                <span className="switch-knob" aria-hidden="true" />
+              </button>
+            </div>
             {!emailDeliveryConfigured ? (
-              <p className="email-rule" role="status">
-                <strong>Delivery status:</strong> not configured yet — in-app alerts still work.
+              <p className="settings-note" role="status">
+                <strong>Delivery status:</strong> email delivery isn&apos;t available right now —
+                in-app alerts still work.
               </p>
             ) : null}
-            <button
-              type="button"
-              className="button secondary"
-              onClick={handleEmailToggle}
-              disabled={savingEmail}
-              aria-pressed={emailAlertsEnabled}
-            >
-              <Icon name="bell" size={15} />{" "}
-              {savingEmail
-                ? "Saving…"
-                : emailAlertsEnabled
-                ? "Email alerts on — turn off"
-                : "Email alerts off — turn on"}
-            </button>
-            {emailStatus ? (
-              <p className="muted" role="status" aria-live="polite" style={{ margin: 0 }}>
-                {emailStatus}
-              </p>
-            ) : null}
-            {emailError ? (
-              <p className="error" role="status" aria-live="polite" style={{ margin: 0 }}>
-                {emailError}
-              </p>
-            ) : null}
-            <p className="email-rule">
-              <strong>When does an automatic email fire?</strong> A genuine scan (live or proxy)
-              compares the current price with the product&apos;s <em>normal tracked price</em>: the
-              75th percentile of genuine observations from the last 90 days once there are at least
-              5 observations spanning 7+ days, or the highest genuine price observed before that. An
-              email fires when the price is at least <strong>{dropPercent}% below</strong> that
-              baseline. After one email, the alert re-arms only once the price is at least{" "}
-              {100 - Math.max(0, dropPercent - 5)}% of normal (
-              {Math.max(0, dropPercent - 5)}% below normal), so a price sitting low never spams
-              you.
-              Products with a target price set (active or paused) use the target rule instead;
-              pausing the target silences all alerts until you resume, and clearing the target
-              re-enables automatic low-price emails.
-            </p>
-          </div>
+            {emailStatus ? <p className="settings-note" role="status">{emailStatus}</p> : null}
+            {emailError ? <p className="error" role="alert">{emailError}</p> : null}
+          </>
         ) : (
-          <p className="muted account-detail">
-            Sign in with Google from the home page to receive email reminders. Guest watchlists
-            stay in this browser and never send email.
+          <p className="settings-note">
+            Sign in with Google to receive email reminders. Guests never receive email or alerts.
           </p>
         )}
+
+        <div className="rules-diagram" aria-label="How alert rules work">
+          <div className="rule-step">
+            <span className="rule-step-num">01 · Baseline</span>
+            <strong>Usual price (P75)</strong>
+            <span>75th percentile of genuine 90-day observations once there are 5+ observations over 7+ days.</span>
+          </div>
+          <div className="rule-step">
+            <span className="rule-step-num">02 · Low zone</span>
+            <strong>{dropPercent}% below usual</strong>
+            <span>An automatic alert fires when a genuine scan lands at or below this threshold.</span>
+          </div>
+          <div className="rule-step">
+            <span className="rule-step-num">03 · Re-arm</span>
+            <strong>{rearmPercent}% below usual</strong>
+            <span>After one alert, it re-arms only once the price rises back above this level — no spam.</span>
+          </div>
+          <div className="rule-step">
+            <span className="rule-step-num">04 · Target</span>
+            <strong>Target overrides auto-low</strong>
+            <span>One alert per crossing episode; pausing a target silences all alerts until resumed.</span>
+          </div>
+        </div>
+        <p className="settings-note">
+          Email and push only fire when configured and enabled; guests never receive alerts.{" "}
+          <a className="text-link" href="/how-it-works#alerts">How alerts work</a>
+        </p>
       </section>
-    </div>
+    </>
   );
 }

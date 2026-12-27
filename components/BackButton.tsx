@@ -1,12 +1,19 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { Icon } from "@/components/Icons";
 
 /**
- * iPhone-style back control for sub-pages (how-it-works, privacy, terms).
- * Goes to the previous page when there is one, otherwise falls back home.
+ * Origin-aware back control: goes back when there is an in-app history entry,
+ * otherwise falls back to the provided route (e.g. Watchlist).
  */
-export function BackButton({ fallbackHref = "/" }: { fallbackHref?: string }) {
+export function BackButton({
+  fallbackHref = "/",
+  label = "Back"
+}: {
+  fallbackHref?: string;
+  label?: string;
+}) {
   const router = useRouter();
 
   return (
@@ -14,27 +21,12 @@ export function BackButton({ fallbackHref = "/" }: { fallbackHref?: string }) {
       className="back-button"
       type="button"
       onClick={() => {
-        if (window.history.length > 1) {
-          router.back();
-        } else {
-          router.push(fallbackHref);
-        }
+        if (window.history.length > 1) router.back();
+        else router.push(fallbackHref);
       }}
     >
-      <svg
-        width="17"
-        height="17"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="2.2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-      >
-        <path d="m15 6-6 6 6 6" />
-      </svg>
-      <span>Back</span>
+      <Icon name="arrow" size={16} />
+      <span>{label}</span>
     </button>
   );
 }

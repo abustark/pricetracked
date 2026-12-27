@@ -10,9 +10,9 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
 
   if (!googleReady) {
     return (
-      <div className="auth-pill disabled auth-setup" title="Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to enable Google sign in" aria-label="Google sign-in setup required" role="status">
+      <div className="auth-pill disabled" title="Google sign-in isn't available right now" role="status">
         <span className="auth-dot" />
-        <span>Sign-in setup</span>
+        <span>Sign-in unavailable</span>
       </div>
     );
   }
@@ -30,7 +30,7 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
 
   return (
     <AccountMenu>
-      <summary className="user-chip" aria-label="Open account menu" title={displayName}>
+      <summary className="user-chip" aria-label="Open account menu" aria-haspopup="menu" title={displayName}>
         {currentSession.user.image ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={currentSession.user.image} alt="" width={30} height={30} />
@@ -48,7 +48,7 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
         <form
           action={async () => {
             "use server";
-            await signOut();
+            await signOut({ redirectTo: "/" });
           }}
         >
           <button className="account-action" type="submit">

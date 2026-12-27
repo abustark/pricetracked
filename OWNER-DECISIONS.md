@@ -73,6 +73,15 @@ Alerts stay in-app and are **also emailed** through a free-tier provider
   emails. A target crossing emails once per crossing too.
 - PriceHistoryApp data importing remains forbidden (§2).
 
+## 5. UI/UX upgrade decisions (recorded 2026-12-27, `2.2.14`)
+
+- **Design direction:** keep the warm cream + teal identity and evolve it into the 2026 "Warm Liquid Glass" language (glass chrome with frosted solid content surfaces; reduced-transparency/solid fallbacks). Use plain "Liquid Glass" naming only — no OS version names.
+- **Signed-out hero:** abstract observed-history visual with no realistic currency numbers; replace example product chips with a read-only sample-shape preview (not real products or live prices).
+- **Stale/cron honesty:** add a 3-hour stale grace so normal daily gaps (~24–27h) are not flagged, and order due products round-robin so every active product is scanned within cadence on Vercel Hobby daily cron.
+- **Account data:** full data export (JSON: watchlist, genuine observations, alerts, compare links, preferences) and guarded account deletion in Settings, with matching Privacy copy.
+- **Execution order:** implement phases easy → hard as planned; no feature removals; all guardrails preserved (free tier only, genuine `direct`/`proxy` observations only, MRP reference only, no synthetic history, no homepage suggested-drops feed, no fake ratings/stats/env-var names in UI).
+- **Verification:** local gates/screenshots/servers run only when the owner explicitly asks.
+
 ## Revised phase outlook
 
 | Plan phase | Originally | After these decisions |

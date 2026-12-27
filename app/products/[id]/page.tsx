@@ -13,21 +13,24 @@ import { loadPriceEvents } from "@/lib/price-events";
 import { loadCompareLinks } from "@/lib/compare";
 import { ensureUserEmail, getUserEmailPreferences } from "@/lib/preferences";
 import { getEffectiveScanEveryHours } from "@/lib/schedule";
+import { getStoreLabel } from "@/lib/store-shared";
+import { formatDate, formatMoney, formatShortDate } from "@/lib/format";
 import { getViewer } from "@/lib/viewer";
-import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
+import type { ProductDocument } from "@/lib/types";
+import { AppHeader } from "@/components/AppHeader";
+import { BackButton } from "@/components/BackButton";
+import { BuyAdviceCard } from "@/components/BuyAdviceCard";
+import { CompareLinks } from "@/components/CompareLinks";
+import { Icon } from "@/components/Icons";
+import { MobileActionBar } from "@/components/MobileActionBar";
 import { ProductChart } from "@/components/ProductChart";
+import { ProductHistoryTabs } from "@/components/ProductHistoryTabs";
 import { ProductImage } from "@/components/ProductImage";
 import { RescanButton } from "@/components/RescanButton";
 import { ResetHistoryButton } from "@/components/ResetHistoryButton";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { SiteFooter } from "@/components/SiteFooter";
-import { Icon, LogoMark } from "@/components/Icons";
-import { getStoreLabel } from "@/lib/stores";
-import { AuthButton } from "@/components/AuthButton";
-import { TargetPriceAlert } from "@/components/TargetPriceAlert";
-import { BuyAdviceCard } from "@/components/BuyAdviceCard";
-import { CompareLinks } from "@/components/CompareLinks";
 import { SharePanel } from "@/components/SharePanel";
+import { SiteFooter } from "@/components/SiteFooter";
+import { TargetPriceAlert } from "@/components/TargetPriceAlert";
 
 export const dynamic = "force-dynamic";
 
@@ -35,55 +38,107 @@ type Props = {
   params: Promise<{ id: string }>;
 };
 
-type LoadedProduct = {
-  product: ProductDocument;
-  viewer: Awaited<ReturnType<typeof getViewer>>;
-};
+type ProductLookup =
+  | {
+      status: "found";
+      product: ProductDocument;
+      viewer: Awaited<ReturnType<typeof getViewer>>;
+    }
+  | { status: "signed-out" }
+  | { status: "missing" };
 
 /**
  * Shared, request-scoped product lookup for both `generateMetadata` and the
- * page render. Resolving the id/viewer before streaming is what lets a bad,
- * signed-out or non-owned product id return a real HTTP 404 instead of a
- * streamed 200 with a not-found body.
+ * page render. Resolving the id/viewer before streaming lets bad or non-owned
+ * ids return a real 404, while signed-out visitors get an honest sign-in prompt
+ * instead of a generic missing-page message.
  */
-const loadTrackedProduct = cache(async (id: string): Promise<LoadedProduct | null> => {
-  if (!ObjectId.isValid(id)) return null;
+const loadTrackedProduct = cache(async (id: string): Promise<ProductLookup> => {
+  if (!ObjectId.isValid(id)) return { status: "missing" };
   const viewer = await getViewer();
-  if (!viewer.userId) return null;
+  if (!viewer.userId) return { status: "signed-out" };
 
   const db = await getDb();
   const product = await db.collection<ProductDocument>("products").findOne({
     _id: new ObjectId(id),
     userId: viewer.userId
   });
-  if (!product) return null;
+  if (!product) return { status: "missing" };
 
-  return { product, viewer };
+  return { status: "found", product, viewer };
 });
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { id } = await params;
-  const loaded = await loadTrackedProduct(id);
-  if (!loaded) notFound();
+  const lookup = await loadTrackedProduct(id);
+  if (lookup.status === "signed-out") {
+    return {
+      title: "Sign in to see this product",
+      description: "This product belongs to a PriceTracked watchlist. Sign in to view it.",
+      robots: { index: false, follow: false }
+    };
+  }
+  if (lookup.status === "missing") notFound();
 
-  const { product } = loaded;
-  const title = `${product.title} - PriceTracked`;
+  const { product } = lookup;
+  const title = product.title;
   const description = `Observed price history for ${product.title}: current price, lowest and highest tracked prices, and buy advice.`;
 
   return {
     title,
     description,
+    robots: { index: false, follow: false },
     openGraph: { title, description, siteName: "PriceTracked", type: "website" },
     twitter: { card: "summary_large_image", title, description }
   };
 }
 
+function nextCheckLabel(product: ProductDocument): string {
+  if (!product.active) return "Tracking paused";
+  if (!product.nextScanAt) return "Next check at the daily run";
+  const diff = product.nextScanAt.getTime() - Date.now();
+  if (Number.isNaN(diff) || diff <= 0) return "Check due at the next daily run";
+  const hours = Math.round(diff / 3600000);
+  if (hours < 1) return "Next check in under 1h";
+  if (hours < 48) return `Next check in ~${hours}h`;
+  return `Next check in ~${Math.round(hours / 24)}d`;
+}
+
 export default async function ProductPage({ params }: Props) {
   const { id } = await params;
-  const loaded = await loadTrackedProduct(id);
-  if (!loaded) notFound();
+  const lookup = await loadTrackedProduct(id);
+  if (lookup.status === "missing") notFound();
 
-  const { product, viewer } = loaded;
+  if (lookup.status === "signed-out") {
+    return (
+      <>
+        <AppHeader />
+        <main className="shell" id="main-content" tabIndex={-1}>
+          <section className="notfound" aria-labelledby="signed-out-title">
+            <p className="notfound-code">Private watchlist item</p>
+            <h1 id="signed-out-title">Sign in to see this watchlist item.</h1>
+            <p>
+              This product belongs to a PriceTracked watchlist. Sign in with Google to view its
+              observed price history. If someone shared a read-only link with you, open that share
+              link instead.
+            </p>
+            <div className="notfound-actions">
+              <Link className="button button-primary" href="/">
+                Back to watchlist
+              </Link>
+            </div>
+            <nav className="notfound-links" aria-label="Helpful links">
+              <Link href="/how-it-works">How it works</Link>
+              <Link href="/settings">Settings</Link>
+            </nav>
+          </section>
+        </main>
+        <SiteFooter />
+      </>
+    );
+  }
+
+  const { product, viewer } = lookup;
   const productId = product._id!;
 
   const [samples, fullRange, priceEvents, compareLinks] = await Promise.all([
@@ -110,8 +165,6 @@ export default async function ProductPage({ params }: Props) {
         : undefined
     }
   };
-  const currentPriceDrop = stats.current && stats.highest ? stats.highest.price - stats.current.price : 0;
-  const isAtLowest = samples.length > 1 && stats.current?.price === stats.lowest?.price;
 
   // Automatic low-price baseline: same math as the scanner (prior genuine
   // observations only — the current observation is excluded so a drop cannot
@@ -152,303 +205,234 @@ export default async function ProductPage({ params }: Props) {
     }
   }
 
+  const storeLabel = getStoreLabel(product.store, product.normalizedUrl, product.storeLabel);
+  const status = !product.active
+    ? { label: "Paused", dot: "paused-dot" }
+    : product.lastError
+      ? { label: "Needs attention", dot: "error-dot" }
+      : { label: "Tracking", dot: "" };
+  const latestObserved = observedSamples[0];
+  const latestSource = latestObserved?.source === "proxy" ? "Proxy scan" : latestObserved ? "Direct scan" : null;
+  const mrpReference =
+    product.mrp && product.lastPrice && product.mrp > product.lastPrice ? product.mrp : undefined;
+
   return (
-    <main className="shell" id="main-content">
-      <header className="topbar">
-        <Link className="brand" href="/" aria-label="PriceTracked home">
-          <LogoMark />
-          <span>PriceTracked</span>
-        </Link>
-        <div className="top-actions">
-          <AuthButton session={viewer.session} />
-          <ThemeToggle />
+    <>
+      <AppHeader />
+      <main className="shell product-page" id="main-content" tabIndex={-1}>
+        <div className="product-breadcrumb">
+          <BackButton fallbackHref="/" label="Back" />
+          <span className="muted" aria-hidden="true">/</span>
+          <span className="muted">Watchlist</span>
         </div>
-      </header>
 
-      <Link className="back-link" href="/" aria-label="Back to watchlist"><Icon name="arrow" size={16} /> Back to watchlist</Link>
-      <section className="panel product-hero">
-        <div className="product-hero-card">
-          <ProductImage src={product.imageUrl} alt={product.title} priority />
-          <div>
-            <div className="detail-kicker"><span className="status-dot" aria-hidden="true" /> Watching price</div>
-            <h1 className="product-hero-title">{product.title}</h1>
-            <div className="product-meta">
-              <span className="meta-chip">{getStoreLabel(product.store, product.normalizedUrl, product.storeLabel)}</span>
-              <a className="meta-chip" href={product.normalizedUrl} target="_blank" rel="noreferrer">
-                Open store page <Icon name="external" size={12} />
-              </a>
-              <span className="meta-chip">Every {getEffectiveScanEveryHours(product.scanEveryHours)}h</span>
-              {product.lastScannedAt ? (
-                <span className="meta-chip">Scanned {formatDate(product.lastScannedAt.toISOString())}</span>
-              ) : null}
-              {product.mrp && product.lastPrice && product.mrp > product.lastPrice ? (
-                <span
-                  className={`meta-chip${product.mrpSuspicious ? " mrp-flagged" : ""}`}
-                  title={
-                    product.mrpSuspicious
-                      ? "Retailer-stated MRP looks inflated against our observed prices — reference only, not a real-drop claim"
-                      : "Retailer-stated MRP — reference only, not a real-drop claim"
-                  }
-                >
-                  Retailer-stated MRP {formatMoney(product.mrp, product.currency)} · reference only
-                  {product.mrpSuspicious ? " · flagged" : ""}
+        <section className="product-hero" id="product-hero" aria-labelledby="product-title">
+          <div className="product-hero-grid">
+            <div className="product-hero-image">
+              <ProductImage src={product.imageUrl} alt="" priority />
+            </div>
+
+            <div className="product-hero-info">
+              <div className="detail-kicker">
+                <span className={`status-dot ${status.dot}`} aria-hidden="true" /> {status.label}
+              </div>
+              <h1 className="product-hero-title" id="product-title">{product.title}</h1>
+              <div className="product-meta">
+                <span className="store-chip">
+                  <span className={`store-dot ${product.store}`} aria-hidden="true" />
+                  {storeLabel}
                 </span>
+                {latestSource ? (
+                  <span className="meta-chip">
+                    {latestSource}
+                    {product.lastScannedAt ? ` · ${formatDate(product.lastScannedAt)}` : ""}
+                  </span>
+                ) : null}
+                <span className="meta-chip">Recheck every {getEffectiveScanEveryHours(product.scanEveryHours)}h</span>
+                <span className="meta-chip">{nextCheckLabel(product)}</span>
+              </div>
+              {product.mrp && product.mrpSuspicious ? (
+                <p className="mrp-warning">
+                  <Icon name="info" size={13} />
+                  <span>
+                    Retailer-stated MRP looks inflated against our observed prices — flagged, and
+                    never counted as a real discount. <Link href="/how-it-works#price-math">Why</Link>
+                  </span>
+                </p>
               ) : null}
             </div>
-            <div className="price-insight-row">
-              {insight.isRealDrop && insight.percentBelowUsual != null ? (
-                <div className="price-insight real-drop">
-                  <Icon name="trend" size={13} /> Real drop — {insight.percentBelowUsual}% below its usual tracked price
-                </div>
-              ) : insight.isLowestIn90Days ? (
-                <div className="price-insight"><Icon name="trend" size={13} /> Lowest genuine observation in 90 days</div>
-              ) : isAtLowest ? (
-                <div className="price-insight"><Icon name="trend" size={13} /> Lowest observed price</div>
-              ) : currentPriceDrop > 0 ? (
-                <div className="price-insight"><Icon name="trend" size={13} /> {formatMoney(currentPriceDrop, product.currency)} below tracked high</div>
-              ) : null}
-              {insight.isLowestIn90Days && insight.isRealDrop ? (
-                <div className="price-insight muted"><Icon name="check" size={13} /> Lowest in 90 days</div>
+
+            <div className="price-block">
+              <span>Current price</span>
+              <strong>{product.lastPrice != null ? formatMoney(product.lastPrice, product.currency) : "—"}</strong>
+              {mrpReference ? (
+                <small className="mrp-reference" title="Retailer-stated MRP — reference only, not a real-drop claim">
+                  MRP {formatMoney(mrpReference, product.currency)} · reference only
+                  {product.mrpSuspicious ? " · flagged" : ""}
+                </small>
               ) : null}
             </div>
           </div>
-          <div className="price-block">
-            <span>Current price</span>
-            <strong>{product.lastPrice != null ? formatMoney(product.lastPrice, product.currency) : "-"}</strong>
-            {product.mrp && product.lastPrice && product.mrp > product.lastPrice ? (
-              <small className="mrp-reference">
-                Retailer-stated MRP: {formatMoney(product.mrp, product.currency)} (reference only)
-              </small>
-            ) : null}
-          </div>
-        </div>
-        {product.lastError ? (
-          <p className="error" role="status">
-            Last scan attempt{product.lastAttemptAt ? ` on ${formatDate(product.lastAttemptAt.toISOString())}` : ""} failed: {product.lastError}. Showing the last valid price
-            {product.lastScannedAt ? ` from ${formatDate(product.lastScannedAt.toISOString())}` : ""}; it will refresh at the next scheduled scan.
-          </p>
-        ) : null}
-        <div className="product-actions" role="group" aria-label="Product actions">
-          <RescanButton productId={id} />
-          <ResetHistoryButton productId={id} />
-        </div>
-      </section>
 
-      <BuyAdviceCard advice={stats.advice} currency={product.currency} />
-      <p className="trust-note">
-        Deal signals come from our own scanned price history, not retailer MRP.{" "}
-        <Link href="/how-it-works#price-math">How we calculate this</Link>
-      </p>
-      {product.mrp && product.mrpSuspicious ? (
-        <p className="mrp-warning" role="status">
-          <Icon name="lock" size={13} /> The retailer-stated MRP ({formatMoney(product.mrp, product.currency)}) looks
-          inflated compared with our observed prices. We show it as reference only and never count it as a real discount.
-        </p>
-      ) : null}
-
-      <section className="panel insight-panel" aria-label="Deal insight from observed history">
-        <div className="panel-heading-row">
-          <div>
-            <h2>Deal insight</h2>
-            <p className="email-rule">
-              Measured only against genuine direct/proxy observations from the last 90 days.
+          {product.lastError ? (
+            <p className="product-alert error" role="alert">
+              <Icon name="info" size={15} />
+              <span>
+                Last scan attempt{product.lastAttemptAt ? ` on ${formatDate(product.lastAttemptAt)}` : ""} failed:{" "}
+                {product.lastError}. Showing the last valid price
+                {product.lastScannedAt ? ` from ${formatDate(product.lastScannedAt)}` : ""}; it will refresh at the next scheduled scan.
+              </span>
             </p>
-          </div>
-          <span className={`deal-pill confidence-${insight.confidence}`}>
-            {insight.confidence === "established"
-              ? "Established history"
-              : insight.confidence === "emerging"
-              ? "Emerging history"
-              : insight.confidence === "building"
-              ? "Building history"
-              : "No observations yet"}
-          </span>
-        </div>
-        <div className="insight-grid">
-          <div className="insight-cell">
-            <span>Usual tracked price (P75)</span>
-            <strong>{insight.usualPrice != null ? formatMoney(insight.usualPrice, product.currency) : "Not enough history yet"}</strong>
-            <small className="muted">
-              {insight.usualPrice != null
-                ? "75th percentile of genuine 90-day observations"
-                : "Needs 5+ observations over 7+ days"}
-            </small>
-          </div>
-          <div className="insight-cell">
-            <span>Current vs usual</span>
-            <strong>
-              {insight.percentBelowUsual != null
-                ? insight.percentBelowUsual > 0
-                  ? `${insight.percentBelowUsual}% below usual`
-                  : insight.percentBelowUsual < 0
-                  ? `${Math.abs(insight.percentBelowUsual)}% above usual`
-                  : "At usual price"
-                : "—"}
-            </strong>
-            <small className="muted">
-              Real drop threshold: {insight.dropPercent}% below usual
-              {insight.lowThreshold != null ? ` (${formatMoney(insight.lowThreshold, product.currency)})` : ""}
-            </small>
-          </div>
-          <div className="insight-cell">
-            <span>Lowest in 90 days</span>
-            <strong>{insight.lowest90d ? formatMoney(insight.lowest90d.price, product.currency) : "—"}</strong>
-            <small className="muted">
-              {insight.lowest90d
-                ? `${insight.isLowestIn90Days ? "Current price is at this low" : `Seen ${formatShortDate(insight.lowest90d.capturedAt)}`}`
-                : "No genuine observations in 90 days"}
-            </small>
-          </div>
-          <div className="insight-cell">
-            <span>Evidence</span>
-            <strong>{insight.sampleCount} obs · {insight.spanDays}d</strong>
-            <small className="muted">Genuine direct/proxy scans only</small>
-          </div>
-        </div>
-      </section>
+          ) : null}
 
-      <TargetPriceAlert
-        productId={id}
-        currentPrice={product.lastPrice}
-        currency={product.currency}
-        initialTargetPrice={product.targetPrice}
-        initialTargetAlertEnabled={product.targetAlertEnabled}
-        lowestPrice={stats.lowest?.price}
-        mrp={product.mrp}
-        autoLow={autoLow}
-        emailAlertsEnabled={emailAlertsEnabled}
-        emailAddress={emailAddress}
-        emailDeliveryConfigured={isEmailConfigured()}
-      />
+          <div className="product-actions" role="group" aria-label="Product actions">
+            <a className="button button-primary" href="#price-alert">
+              <Icon name="target" size={15} /> Set target
+            </a>
+            <RescanButton productId={id} />
+            <a className="button button-secondary" href={product.normalizedUrl} target="_blank" rel="noreferrer">
+              <Icon name="external" size={15} /> Open store <span className="sr-only">(opens in new tab)</span>
+            </a>
+          </div>
+        </section>
 
-      <section className="grid stats-grid" aria-label="Price statistics" data-reveal>
-        <Stat label="Current price" value={stats.current ? formatMoney(stats.current.price, product.currency) : "None"} note={stats.current ? `as of ${formatDate(stats.current.capturedAt)}` : undefined} />
-        <Stat
-          label="Lowest observed"
-          value={stats.fullRange?.lowest ? formatMoney(stats.fullRange.lowest.price, product.currency) : "None"}
-          note={stats.fullRange?.lowest ? formatDate(stats.fullRange.lowest.capturedAt) : undefined}
+        <BuyAdviceCard
+          advice={stats.advice}
+          currency={product.currency}
+          insight={insight}
+          targetPrice={product.targetPrice}
         />
-        <Stat label="Highest observed" value={stats.fullRange?.highest ? formatMoney(stats.fullRange.highest.price, product.currency) : "None"} note={stats.fullRange?.highest ? formatDate(stats.fullRange.highest.capturedAt) : undefined} />
-        <Stat label="Typical price" value={stats.common ? formatMoney(stats.common.price, product.currency) : "None"} note={stats.common ? `most common snapshot · ${stats.common.percentage}% of observations` : undefined} />
-        <Stat label="Price observations" value={String(stats.fullRange?.sampleCount ?? stats.sampleCount)} note={`${stats.changes.count} ${stats.changes.count === 1 ? "change" : "changes"} observed`} />
-      </section>
 
-      <section className="detail-grid" data-reveal>
-        <div className="panel">
-          <h2>Price history</h2>
+        <section className="panel chart-panel" aria-labelledby="price-history-heading">
+          <div className="chart-head">
+            <div>
+              <h2 id="price-history-heading">Price history</h2>
+              <p className="email-rule">
+                Genuine direct and proxy observations only. MRP is shown as a reference line, not a drop.
+              </p>
+            </div>
+          </div>
           <ProductChart
-            samples={samples
-              .filter(isObservedSample)
-              .map((sample) => ({
-                price: sample.price,
-                capturedAt: sample.capturedAt.toISOString(),
-                source: sample.source
-              }))}
+            samples={observedSamples.map((sample) => ({
+              price: sample.price,
+              capturedAt: sample.capturedAt.toISOString(),
+              source: sample.source
+            }))}
             currency={product.currency}
+            mrp={mrpReference}
+            targetPrice={product.targetPrice}
+            usualPrice={insight.usualPrice}
+          />
+          <div className="stats-strip" aria-label="Observed price statistics">
+            <div className="stat stat-featured">
+              <span>Current</span>
+              <strong>{product.lastPrice != null ? formatMoney(product.lastPrice, product.currency) : "—"}</strong>
+              {latestObserved ? <p>as of {formatDate(latestObserved.capturedAt)}</p> : null}
+            </div>
+            <div className="stat">
+              <span>Usual price (P75)</span>
+              <strong>{insight.usualPrice != null ? formatMoney(insight.usualPrice, product.currency) : "Building"}</strong>
+              <p>
+                {insight.usualPrice != null
+                  ? `75th percentile · ${insight.sampleCount} obs over ${Math.round(insight.spanDays)}d`
+                  : "Needs 5+ observations over 7+ days"}
+              </p>
+            </div>
+            <div className="stat">
+              <span>Observed low</span>
+              <strong>{stats.fullRange?.lowest ? formatMoney(stats.fullRange.lowest.price, product.currency) : "—"}</strong>
+              <p>{stats.fullRange?.lowest ? formatDate(stats.fullRange.lowest.capturedAt) : "No observations yet"}</p>
+            </div>
+            <div className="stat">
+              <span>Observed high</span>
+              <strong>{stats.fullRange?.highest ? formatMoney(stats.fullRange.highest.price, product.currency) : "—"}</strong>
+              <p>{stats.fullRange?.highest ? formatDate(stats.fullRange.highest.capturedAt) : "No observations yet"}</p>
+            </div>
+          </div>
+          {insight.lowest90d ? (
+            <p className="support-line">
+              Lowest in 90 days: {formatMoney(insight.lowest90d.price, product.currency)} ·{" "}
+              {insight.isLowestIn90Days
+                ? "current price is at this low"
+                : `seen ${formatShortDate(insight.lowest90d.capturedAt)}`}
+              {" "}· {stats.fullRange?.sampleCount ?? samples.length} total observations ·{" "}
+              {stats.changes.count} {stats.changes.count === 1 ? "change" : "changes"} observed
+            </p>
+          ) : (
+            <p className="support-line">
+              {stats.fullRange?.sampleCount ?? samples.length} total observations ·{" "}
+              {stats.changes.count} {stats.changes.count === 1 ? "change" : "changes"} observed
+            </p>
+          )}
+        </section>
+
+        <div id="price-alert">
+          <TargetPriceAlert
+            productId={id}
+            currentPrice={product.lastPrice}
+            currency={product.currency}
+            initialTargetPrice={product.targetPrice}
+            initialTargetAlertEnabled={product.targetAlertEnabled}
+            lowestPrice={stats.lowest?.price}
             mrp={product.mrp}
+            autoLow={autoLow}
+            emailAlertsEnabled={emailAlertsEnabled}
+            emailAddress={emailAddress}
+            emailDeliveryConfigured={isEmailConfigured()}
           />
         </div>
-        <div className="panel">
-          <div className="panel-heading-row"><h2>Recent scans</h2><span className="list-count">{samples.length} total</span></div>
-          <div className="samples">
-            {[...samples].reverse().slice(0, 12).map((sample) => {
-              return (
-                <div className="sample-row" key={sample._id?.toString()}>
-                  <div>
-                    <span>{formatDate(sample.capturedAt.toISOString())}</span>
-                    <small>
-                      {sample.source === "proxy" ? "Proxy scan" : "Live scan"}
-                      {sample.inStock === false ? " · Out of stock" : ""}
-                    </small>
-                  </div>
-                  <strong>
-                    {formatMoney(sample.price, sample.currency)}
-                  </strong>
-                </div>
-              );
-            })}
-            {samples.length === 0 ? <p className="muted">Your first price snapshot will appear here.</p> : null}
+
+        <ProductHistoryTabs
+          samples={samples.map((sample) => ({
+            id: sample._id?.toString() ?? `${sample.capturedAt.getTime()}-${sample.price}`,
+            price: sample.price,
+            currency: sample.currency,
+            capturedAt: sample.capturedAt.toISOString(),
+            source: sample.source,
+            inStock: sample.inStock
+          }))}
+          events={priceEvents.map((event) => ({
+            id: event.id,
+            kind: event.kind,
+            fromPrice: event.fromPrice,
+            toPrice: event.toPrice,
+            currency: event.currency,
+            observedAt: event.observedAt,
+            changePercent: event.changePercent
+          }))}
+        />
+
+        <CompareLinks
+          productId={id}
+          currency={product.currency}
+          mainTitle={product.title}
+          mainPrice={product.lastPrice}
+          mainStoreLabel={storeLabel}
+          mainStore={product.store}
+          mainUrl={product.normalizedUrl}
+          initialLinks={compareLinks}
+          initialNow={Date.now()}
+        />
+
+        <SharePanel productId={id} initialToken={product.shareToken} />
+
+        <details className="danger-zone">
+          <summary>Danger zone</summary>
+          <div className="danger-zone-body">
+            <p>
+              <strong>Reset price history.</strong> Deletes{" "}
+              {stats.fullRange?.sampleCount ?? samples.length} saved{" "}
+              {(stats.fullRange?.sampleCount ?? samples.length) === 1 ? "observation" : "observations"},
+              resets confidence to Building, and triggers a fresh scan. This cannot be undone.
+              Deleting the product itself lives in the watchlist row menu.
+            </p>
+            <ResetHistoryButton productId={id} observationCount={stats.fullRange?.sampleCount ?? samples.length} />
           </div>
-        </div>
-      </section>
+        </details>
 
-      <section className="panel timeline-panel" aria-labelledby="price-changes-heading" data-reveal>
-        <div className="panel-heading-row">
-          <h2 id="price-changes-heading">Price changes</h2>
-          <span className="list-count">{priceEvents.length} recorded</span>
-        </div>
-        {priceEvents.length > 0 ? (
-          <div className="timeline-list">
-            {priceEvents.slice(0, 12).map((event) => (
-              <div className="timeline-row" key={event.id}>
-                <span className={`timeline-badge ${event.kind}`}>
-                  {event.kind === "drop" ? "Drop" : "Rise"}
-                </span>
-                <div className="timeline-detail">
-                  <strong>
-                    {formatMoney(event.fromPrice, event.currency)} → {formatMoney(event.toPrice, event.currency)}
-                  </strong>
-                  <small className="muted">{formatDate(event.observedAt)}</small>
-                </div>
-                <span className={`timeline-change ${event.kind}`}>
-                  {event.changePercent > 0 ? "+" : ""}
-                  {event.changePercent}%
-                </span>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="muted">
-            Price changes between consecutive genuine scans will appear here.
-          </p>
-        )}
-      </section>
-
-      <CompareLinks
-        productId={id}
-        currency={product.currency}
-        mainTitle={product.title}
-        mainPrice={product.lastPrice}
-        mainStoreLabel={getStoreLabel(product.store, product.normalizedUrl, product.storeLabel)}
-        mainUrl={product.normalizedUrl}
-        initialLinks={compareLinks}
-      />
-
-      <SharePanel productId={id} initialToken={product.shareToken} />
-
+        <MobileActionBar price={product.lastPrice} currency={product.currency} storeUrl={product.normalizedUrl} />
+      </main>
       <SiteFooter />
-    </main>
+    </>
   );
-}
-
-function Stat({ label, value, note }: { label: string; value: string; note?: string }) {
-  return (
-    <div className="stat">
-      <span>{label}</span>
-      <strong>{value}</strong>
-      {note ? <p className="muted">{note}</p> : null}
-    </div>
-  );
-}
-
-function formatMoney(value: number, currency: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    maximumFractionDigits: 0
-  }).format(value);
-}
-
-function formatShortDate(value: string) {
-  return new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value));
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
 }

@@ -16,15 +16,23 @@ export function SiteFooter() {
         <div className="footer-col">
           <strong>Product</strong>
           <Link href="/how-it-works">How it works</Link>
-          <Link href="/#watchlist">Watchlist</Link>
+          <Link href="/">Watchlist</Link>
           <Link href="/#main-content">Track a product</Link>
         </div>
         <div className="footer-col">
           <strong>Stores</strong>
-          <a href="https://www.amazon.in/" target="_blank" rel="noopener noreferrer">Amazon</a>
-          <a href="https://www.flipkart.com/" target="_blank" rel="noopener noreferrer">Flipkart</a>
-          <a href="https://www.myntra.com/" target="_blank" rel="noopener noreferrer">Myntra</a>
-          <a href="https://www.ajio.com/" target="_blank" rel="noopener noreferrer">AJIO</a>
+          <a href="https://www.amazon.in/" target="_blank" rel="noopener noreferrer">
+            Amazon <span className="sr-only">(opens in new tab)</span>
+          </a>
+          <a href="https://www.flipkart.com/" target="_blank" rel="noopener noreferrer">
+            Flipkart <span className="sr-only">(opens in new tab)</span>
+          </a>
+          <a href="https://www.myntra.com/" target="_blank" rel="noopener noreferrer">
+            Myntra <span className="sr-only">(opens in new tab)</span>
+          </a>
+          <a href="https://www.ajio.com/" target="_blank" rel="noopener noreferrer">
+            AJIO <span className="sr-only">(opens in new tab)</span>
+          </a>
         </div>
         <div className="footer-col">
           <strong>Legal</strong>
@@ -43,7 +51,7 @@ export function SiteFooter() {
           href="https://abufolio.vercel.app"
           target="_blank"
           rel="noopener noreferrer"
-          aria-label="Open my portfolio at abufolio.vercel.app"
+          aria-label="Open my portfolio at abufolio.vercel.app (opens in new tab)"
         >
           <span className="footer-portfolio-kicker">Like this build? There&apos;s more of my work</span>
           <span className="footer-portfolio-link">Open my portfolio <span aria-hidden="true">↗</span></span>

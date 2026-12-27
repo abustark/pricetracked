@@ -10,7 +10,7 @@
 > **Live demo:** https://pricetracked.vercel.app/  
 > **Repo:** https://github.com/abustark/pricetracked
 
-PriceTracked is a Vercel-ready ecommerce price tracker with a lightweight, themed landing page (hero price-history chart + paste-a-link tracker) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get target-price and automatic low-price alerts (in-app history plus best-effort email reminders), a searchable watchlist with rescan/pause/remove actions, and appearance/email/account settings.
+PriceTracked is a Vercel-ready ecommerce price tracker with a warm cream + teal "Warm Liquid Glass" interface, a landing page (compact hero + paste-a-link tracker with an abstract sample history preview) and dedicated product history pages. It has dedicated extraction paths for Amazon India, Flipkart, Myntra and AJIO, plus a generic structured-data adapter for product pages across the wider web. Guests can track products in a browser-scoped watchlist and move it into their Google account on sign-in; signed-in users get target-price and automatic low-price alerts (in-app inbox plus best-effort email reminders), a searchable watchlist with rescan/pause/remove actions, appearance controls (light/dark/system + glass intensity), account data export and deletion, and PWA install + browser push settings.
 
 Paste one product URL to record price snapshots over time and report:
 
@@ -49,7 +49,7 @@ flowchart LR
 
 - **Scanner isolation:** `lib/scanner.ts` handles fetching, redirect/DNS/SSRF validation, identity-bound HTML parsing and availability extraction. `lib/analytics.ts`, `lib/history.ts` and `lib/chart-scale.ts` turn stored observations into stats, buy advice and the timestamp-scaled chart axis without knowing how prices were fetched.
 - **Single scan policy:** every trigger (track, manual rescan, cron) flows through the same atomic claim → scan → release path, with a 5-minute stale-lock TTL, per-user product quota and manual-rescan cooldown.
-- **Watchlist & settings:** the classic watchlist cards gain URL-driven search/store/status filters, latest/title/target/real-drop/lowest-90d sorting, 20-per-page pagination and rescan/pause/remove row actions (`WatchlistTable`); product charts switch between 7D/30D/ALL windows client-side (`ProductChart` + `ChartRangeTabs`); standalone `/alerts` and `/settings` pages (theme light/dark/system, account sign-out, email reminders, PWA install + browser push) reuse the original warm/teal design system.
+- **Watchlist & settings:** shared sticky glass header + mobile tab bar; URL-driven search/store/status filters, latest/title/target/real-drop/lowest-90d sorting, 20-per-page pagination, sparkline cards and rescan/pause/remove row actions (`WatchlistTable`); product charts switch between 7D/30D/ALL windows client-side (`ProductChart` + `ChartRangeTabs`); `/alerts` inbox with filters, read/unread and pagination; `/settings` with theme light/dark/system + glass intensity (standard/clear/solid), account sign-out, email reminders, PWA install + browser push, JSON data export and guarded account deletion.
 - **Genuine history only:** charts and advice use `direct`/`proxy` observations only - no synthetic rows. Deal insight (P75 usual price, real-drop threshold, confidence, lowest 90d) and the product price-change timeline use only genuine scans; retailer-stated MRP is shown as reference only and suspicious MRPs are flagged.
 - **Compare, share, PWA:** product pages support manually added cross-store compare links (each scanned with the same honest scanner and refreshed by cron), an opt-in revocable public read-only `/share/[token]` page with a generated OG card (no account/alerts/edit access, `noindex`), and an installable PWA with Web Push (VAPID-gated, signed-in accounts only).
 
@@ -73,7 +73,7 @@ GOOGLE_CLIENT_ID=your-google-oauth-client-id
 GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
 ```
 
-Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 10, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s), `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes), the alert-email settings `RESEND_API_KEY`, `ALERT_EMAIL_FROM` (optional verified sender), `ALERT_EMAIL_TO` (optional fixed recipient), `APP_BASE_URL` (optional links base), `ALERT_LOW_DROP_PERCENT` (default 20, range 5-80), `EMAIL_TOKEN_SECRET` (optional unsubscribe-link HMAC secret, falls back to `AUTH_SECRET`/`CRON_SECRET`), and the browser-push VAPID keys `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `bunx web-push generate-vapid-keys`; until set, Settings shows an honest "not configured" state).
+Optional tuning variables (see `.env.example`): `CRON_SCAN_LIMIT` (products per cron run, default 20, max 50), `CRON_TIME_BUDGET_MS` (cron wall-clock budget, default 45,000, max 300,000), `MAX_PRODUCTS_PER_USER` (watchlist quota per viewer, default 20, max 100), `SCAN_COOLDOWN_MS` (manual-rescan cooldown, default 600,000, `0` disables), `RATE_LIMIT_MAX` / `RATE_LIMIT_WINDOW_MS` (write-endpoint rate limit, default 20 requests per 60s), `SCRAPER_PROXY_*` provider settings documented under [Scraping Notes](#scraping-notes), the alert-email settings `RESEND_API_KEY`, `ALERT_EMAIL_FROM` (optional verified sender), `ALERT_EMAIL_TO` (optional fixed recipient), `APP_BASE_URL` (optional links base), `ALERT_LOW_DROP_PERCENT` (default 20, range 5-80), `EMAIL_TOKEN_SECRET` (optional unsubscribe-link HMAC secret, falls back to `AUTH_SECRET`/`CRON_SECRET`), and the browser-push VAPID keys `NEXT_PUBLIC_VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (generate with `bunx web-push generate-vapid-keys`; until set, Settings shows an honest "not configured" state).
 
 Open `http://localhost:3010`, paste a product URL, and the app will scan and save the first price sample. Signed-out visitors keep a private watchlist in their browser; sign in with Google before tracking if you need access across devices.
 
@@ -88,7 +88,7 @@ bun run test:watch
 
 Coverage includes price parsing (JSON-LD, Open Graph, every store adapter, generic fallback, missing/malformed prices, currency normalisation), **parser identity binding and offer-scoped availability**, URL and SSRF safety, **mobile share-link extraction / app-link resolution**, analytics provenance plus mixed-currency handling, scanner retry/blocked/proxy/redirect/size handling, **dispatcher due-slot scheduling, scan quotas/cooldowns**, target-alert crossings, **alert durability**, **automatic low-price math and scanner hysteresis**, **alert email building/delivery**, **history window queries and chart time-axis scaling**, **OAuth server-bound state/PKCE**, **explicit idempotent guest-claim + visible status**, **write-endpoint rate limiting**, route ownership and error sanitisation.
 
-**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), theme persistence, `/how-it-works` navigation, standalone `/alerts` and `/settings` pages, legal pages and real HTTP 404s for bad product ids and unknown routes.
+**Browser smoke tests (Playwright):** `playwright.config.ts` starts the dev server with placeholder env values and runs `tests/e2e/smoke.spec.ts` in Chromium — landing-page render (hero heading, navigation, paste-a-link form), skip link, theme persistence, `/how-it-works` navigation, header quick-add sheet open/Escape close with focus return, standalone `/alerts` and `/settings` pages, settings theme/glass controls, mobile tab bar navigation, legal pages, offline fallback, share 404 and real HTTP 404s for bad product ids and unknown routes.
 
 ```bash
 bunx playwright install chromium   # once locally (CI installs Chromium too)
@@ -149,7 +149,7 @@ Vercel Cron sends an HTTP `GET` request to the configured path in production. Th
 >
 > **Due-slot policy:** the next scan is scheduled from the dispatcher slot boundary the attempt happened in (`nextDueSlot()` in `lib/schedule.ts`), never from "completion time + cadence". A scan finishing just after midnight is therefore due at the very next daily run instead of drifting out of it (~48h), and a mid-day manual rescan never silently postpones the scheduled freshness.
 
-**Cron run safety:** each cron run scans at most `CRON_SCAN_LIMIT` products (default 10, max 50) sequentially within a ~45s wall-clock budget (`CRON_TIME_BUDGET_MS`). Before any fetch, a product is claimed with an atomic `scanLockUntil` lock (5-minute TTL, stale locks self-expire) via `claimProductScan()` — overlapping cron runs and manual rescans cannot double-scan the same product. Failed scans preserve the last valid price, record `lastError`/`lastAttemptAt`, and retry at the next scheduled run; the product page shows the last successful scan separately from the last failed attempt.
+**Cron run safety:** each cron run scans at most `CRON_SCAN_LIMIT` products (default 20, max 50) sequentially within a ~45s wall-clock budget (`CRON_TIME_BUDGET_MS`). Due products are ordered round-robin by last attempt/scan time so every active product gets its turn over runs. Before any fetch, a product is claimed with an atomic `scanLockUntil` lock (5-minute TTL, stale locks self-expire) via `claimProductScan()` — overlapping cron runs and manual rescans cannot double-scan the same product. Failed scans preserve the last valid price, record `lastError`/`lastAttemptAt`, and retry at the next scheduled run; the product page shows the last successful scan separately from the last failed attempt. A 3-hour stale grace (`STALE_GRACE_HOURS`) keeps a normal ~24-27h gap between daily runs from flashing "Check delayed".
 
 **Scan quotas and cooldowns:** every scan trigger (track-create, manual rescan, cron) flows through the same claim → scan → release policy (`requestProductScan()` / `scanClaimed()`). Watchlist creation is bounded by `MAX_PRODUCTS_PER_USER` (default 20, cap 100) per viewer — which also bounds guest creation — and manual rescans of the same product respect a cooldown (`SCAN_COOLDOWN_MS`, default 10 minutes, 0 disables) enforced before the scan lock is claimed.
 
@@ -346,11 +346,19 @@ GET /api/health
 In-app + email alerts (signed-in users only):
 
 ```http
-GET    /api/alerts                 # list the user's alert events
-PATCH  /api/alerts                 # {"id": "..."} or {"all": true} to mark read
-DELETE /api/alerts?id=<alertId>    # dismiss one alert
-GET    /api/preferences            # email reminder preference + stored account email
-PATCH  /api/preferences            # {"emailAlertsEnabled": true|false}
+GET    /api/alerts                          # ?filter=all|unread|target|auto&page=1&limit=20
+GET    /api/alerts?count=unread             # lightweight unread count for nav badge
+PATCH  /api/alerts                          # {"id": "...", "read": true|false}, {"all": true} or {"all": true, "read": false}
+DELETE /api/alerts?id=<alertId>             # dismiss one alert
+GET    /api/preferences                     # email reminder preference + stored account email
+PATCH  /api/preferences                     # {"emailAlertsEnabled": true|false}
+```
+
+Account data (signed-in users only):
+
+```http
+GET    /api/account/export   # machine-readable JSON export of products, genuine samples, alerts, compare links and preferences
+DELETE /api/account          # delete the account's stored data and sign out
 ```
 
 ## Data Model

@@ -84,7 +84,7 @@ export function PushSettings({
     setStatus(null);
     try {
       if (!supported || !publicKey) {
-        setError("Push notifications aren't available in this browser or deployment.");
+        setError("Push notifications aren't available in this browser right now.");
         return;
       }
       const result = await Notification.requestPermission();
@@ -151,78 +151,85 @@ export function PushSettings({
     }
   }
 
+  const canToggle = signedIn && configured && supported !== false && permission !== "denied";
+
   return (
-    <section className="panel settings-wide" aria-labelledby="app-push-heading">
-      <div className="panel-heading-row">
-        <h2 id="app-push-heading">App &amp; browser notifications</h2>
-        <Icon name="bell" size={16} />
+    <section className="settings-panel settings-wide" id="browser-push" aria-labelledby="app-push-heading">
+      <div className="settings-panel-head">
+        <span className="settings-icon"><Icon name="install" size={17} /></span>
+        <div>
+          <h2 id="app-push-heading">App &amp; browser notifications</h2>
+          <p>Install PriceTracked on your device and choose whether browser push alerts are on.</p>
+        </div>
       </div>
 
-      <div className="account-detail">
-        <p className="muted" style={{ margin: 0 }}>
-          <strong>Install PriceTracked:</strong> the site is installable as a web app (manifest +
-          service worker) and works from your home screen or desktop.
-        </p>
-        {installPrompt ? (
-          <button type="button" className="button secondary" onClick={installApp}>
-            <Icon name="arrowUp" size={15} /> Install app
-          </button>
-        ) : (
-          <p className="email-rule">
-            Use your browser&apos;s <strong>Install app</strong> / <strong>Add to home screen</strong>{" "}
-            option to install PriceTracked.
-          </p>
-        )}
-        {installStatus ? (
-          <p className="muted" role="status">{installStatus}</p>
-        ) : null}
-
-        <div className="push-block">
-          <p className="muted" style={{ margin: 0 }}>
-            <strong>Browser push alerts:</strong> get a push notification when a genuine scan
-            reaches your target or fires the automatic low-price rule.
-          </p>
-          {!signedIn ? (
-            <p className="email-rule">
-              Sign in with Google to enable browser push notifications. Guests never receive alerts
-              or push.
-            </p>
-          ) : !configured ? (
-            <p className="email-rule" role="status">
-              <strong>Push status:</strong> not configured on this deployment yet — add{" "}
-              <code>NEXT_PUBLIC_VAPID_PUBLIC_KEY</code>, <code>VAPID_PRIVATE_KEY</code> and{" "}
-              <code>VAPID_SUBJECT</code> in Vercel to turn it on. In-app and email alerts still
-              work.
-            </p>
-          ) : supported === false ? (
-            <p className="email-rule" role="status">
-              This browser doesn&apos;t support Web Push notifications.
-            </p>
-          ) : permission === "denied" ? (
-            <p className="email-rule" role="status">
-              Notifications are blocked for this site in your browser settings. Allow notifications
-              for PriceTracked, then reload this page.
-            </p>
+      <div className="install-card">
+        <span className="settings-icon"><Icon name="install" size={17} /></span>
+        <div className="install-copy">
+          <strong>Install PriceTracked</strong>
+          <p>Add it to your home screen or desktop for quick access. It still works in the browser without installing.</p>
+          {installPrompt ? (
+            <div className="action-row">
+              <button type="button" className="button button-primary" onClick={installApp}>
+                <Icon name="install" size={15} /> Install app
+              </button>
+            </div>
           ) : (
-            <>
-              <p className="email-rule">
-                <strong>Push status:</strong>{" "}
-                {subscribed ? "on for this device." : "off for this device."}
-              </p>
-              {subscribed ? (
-                <button type="button" className="button secondary" onClick={disablePush} disabled={busy}>
-                  <Icon name="bell" size={15} /> {busy ? "Saving…" : "Turn off push on this device"}
-                </button>
-              ) : (
-                <button type="button" className="button secondary" onClick={enablePush} disabled={busy}>
-                  <Icon name="bell" size={15} /> {busy ? "Saving…" : "Enable browser push"}
-                </button>
-              )}
-            </>
+            <p className="settings-note">
+              Use your browser&apos;s <strong>Install app</strong> or <strong>Add to home screen</strong> option to install.
+            </p>
           )}
-          {status ? <p className="muted" role="status" aria-live="polite" style={{ margin: 0 }}>{status}</p> : null}
-          {error ? <p className="error" role="status" aria-live="polite" style={{ margin: 0 }}>{error}</p> : null}
+          {installStatus ? <p className="settings-note" role="status">{installStatus}</p> : null}
         </div>
+      </div>
+
+      <div className="push-block">
+        {!signedIn ? (
+          <p className="settings-note">
+            Sign in with Google to enable browser push notifications. Guests never receive alerts
+            or push.
+          </p>
+        ) : !configured ? (
+          <p className="settings-note" role="status">
+            <strong>Push status:</strong> push isn&apos;t available right now. In-app and email
+            alerts still work when enabled.
+          </p>
+        ) : supported === false ? (
+          <p className="settings-note" role="status">
+            This browser doesn&apos;t support Web Push notifications.
+          </p>
+        ) : permission === "denied" ? (
+          <p className="settings-note" role="status">
+            Notifications are blocked for this site in your browser settings. Allow notifications
+            for PriceTracked, then reload this page.
+          </p>
+        ) : (
+          <div className="switch-row">
+            <div className="switch-copy">
+              <strong>Browser push alerts on this device</strong>
+              <span>
+                {supported === null
+                  ? "Checking this browser's push support…"
+                  : subscribed
+                    ? "On — push fires when a genuine scan reaches your target or the automatic low-price rule."
+                    : "Off — turn on to get push notifications when a genuine scan fires an alert."}
+              </span>
+            </div>
+            <button
+              type="button"
+              role="switch"
+              aria-checked={subscribed}
+              aria-label="Browser push alerts"
+              className="switch"
+              onClick={() => (subscribed ? void disablePush() : void enablePush())}
+              disabled={busy || !canToggle}
+            >
+              <span className="switch-knob" aria-hidden="true" />
+            </button>
+          </div>
+        )}
+        {status ? <p className="settings-note" role="status">{status}</p> : null}
+        {error ? <p className="error" role="alert">{error}</p> : null}
       </div>
     </section>
   );

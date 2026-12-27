@@ -34,7 +34,7 @@ describe("scheduler cadence", () => {
 describe("cron batch limits", () => {
   it("defaults to a bounded batch", () => {
     vi.stubEnv("CRON_SCAN_LIMIT", "");
-    expect(getCronScanLimit()).toBe(10);
+    expect(getCronScanLimit()).toBe(20);
   });
 
   it("accepts a configured batch and clamps it to 50", () => {
@@ -47,10 +47,10 @@ describe("cron batch limits", () => {
 
   it("ignores non-numeric or non-positive batch limits", () => {
     vi.stubEnv("CRON_SCAN_LIMIT", "0");
-    expect(getCronScanLimit()).toBe(10);
+    expect(getCronScanLimit()).toBe(20);
 
     vi.stubEnv("CRON_SCAN_LIMIT", "many");
-    expect(getCronScanLimit()).toBe(10);
+    expect(getCronScanLimit()).toBe(20);
   });
 
   it("keeps the wall-clock budget between 1s and 5min", () => {

@@ -155,24 +155,34 @@ export function GoogleSignInPill({ clientId }: { clientId: string }) {
   };
 
   return (
-    <button
-      className="auth-pill"
-      type="button"
-      onClick={beginSignIn}
-      disabled={phase !== "idle"}
-    >
-      {phase === "idle" ? (
-        <>
-          <span className="google-mark">G</span>
-          <span>Sign in</span>
-        </>
-      ) : (
-        <>
-          <span className="spinner" aria-hidden="true" />
-          <span>{phase === "waiting" ? "Waiting for Google…" : "Signing in…"}</span>
-        </>
-      )}
-    </button>
+    <>
+      <button
+        className="auth-pill"
+        type="button"
+        onClick={beginSignIn}
+        disabled={phase !== "idle"}
+        aria-busy={phase !== "idle"}
+      >
+        {phase === "idle" ? (
+          <>
+            <span className="google-mark" aria-hidden="true">G</span>
+            <span>Sign in</span>
+          </>
+        ) : (
+          <>
+            <span className="spinner" aria-hidden="true" />
+            <span>{phase === "waiting" ? "Waiting for Google…" : "Signing in…"}</span>
+          </>
+        )}
+      </button>
+      <span className="sr-only" role="status" aria-live="polite">
+        {phase === "idle"
+          ? ""
+          : phase === "waiting"
+            ? "Google sign-in window opened. Complete sign-in there."
+            : "Signing you in."}
+      </span>
+    </>
   );
 }
 

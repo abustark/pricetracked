@@ -2,7 +2,7 @@
  * Single source of truth for scan cadence.
  *
  * `vercel.json` schedules `/api/cron/scan` once daily ("0 0 * * *") because this
- * project runs on Vercel Hobby, which allows daily cron only — see AGENTS.md
+ * project runs on Vercel Hobby, which allows daily cron only - see AGENTS.md
  * "Scheduler & Vercel Hobby Constraint". The per-product `scanEveryHours` value
  * can never trigger scans more often than the cron cadence, so the effective
  * cadence is the MAXIMUM of the product setting and the cron cadence. The UI
@@ -17,6 +17,20 @@ export const DEFAULT_SCAN_EVERY_HOURS = 24;
  * on its own (stale-lock recovery). */
 export const SCAN_LOCK_TTL_MINUTES = 5;
 
+/**
+ * Grace added on top of the effective cadence before a product is flagged
+ * stale. The daily cron dispatches once per UTC day; a few hours of grace
+ * keeps a normal 24-27h gap between runs from flashing "Check delayed".
+ */
+export const STALE_GRACE_HOURS = 3;
+
+export function getStaleThresholdMs(scanEveryHours?: number): number {
+  return (
+    getEffectiveScanEveryHours(scanEveryHours) * 60 * 60 * 1000 +
+    STALE_GRACE_HOURS * 60 * 60 * 1000
+  );
+}
+
 /** Respectful pause between scanning different products in one cron run. */
 export const INTER_PRODUCT_DELAY_MS = 500;
 
@@ -24,8 +38,10 @@ export const INTER_PRODUCT_DELAY_MS = 500;
  * serverless duration limit. */
 const DEFAULT_CRON_TIME_BUDGET_MS = 45_000;
 
-/** Default batch size for one cron run (override with CRON_SCAN_LIMIT, max 50). */
-const DEFAULT_CRON_SCAN_LIMIT = 10;
+/** Default batch size for one cron run (override with CRON_SCAN_LIMIT, max 50).
+ * Matches the per-viewer product quota so a full watchlist can be rechecked in
+ * one daily run; due products are ordered by oldest `nextScanAt` first. */
+const DEFAULT_CRON_SCAN_LIMIT = 20;
 const MAX_CRON_SCAN_LIMIT = 50;
 
 export function getCronScanLimit(): number {
@@ -40,7 +56,7 @@ export function getCronTimeBudgetMs(): number {
   return Math.min(raw, 300_000);
 }
 
-/** Cadence actually delivered by the scheduler for a product — what the UI shows. */
+/** Cadence actually delivered by the scheduler for a product - what the UI shows. */
 export function getEffectiveScanEveryHours(scanEveryHours?: number): number {
   const configured = scanEveryHours && scanEveryHours > 0 ? scanEveryHours : DEFAULT_SCAN_EVERY_HOURS;
   return Math.max(configured, CRON_CADENCE_HOURS);
@@ -53,8 +69,8 @@ export function getEffectiveScanEveryHours(scanEveryHours?: number): number {
  * next scan from the wall-clock completion time ("completion + cadence")
  * drifts: a scan finishing at 00:00:05 is not due at the next day's 00:00
  * selection and can wait ~48 hours. Instead, every scan schedules its next
- * due time from the SLOT boundary the attempt happened in — the start of the
- * UTC day containing the attempt — so the product is always due at the next
+ * due time from the SLOT boundary the attempt happened in - the start of the
+ * UTC day containing the attempt - so the product is always due at the next
  * dispatcher run regardless of when the scan actually finished. A manual
  * rescan mid-day also lands on the next dispatcher slot instead of silently
  * postponing the scheduled freshness by up to a full cadence.

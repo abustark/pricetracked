@@ -2,38 +2,60 @@
 
 import { useEffect, useState } from "react";
 import { Icon } from "@/components/Icons";
+import {
+  applyThemePreference,
+  getResolvedTheme,
+  getStoredTheme,
+  subscribeAppearance,
+  type ThemePreference
+} from "@/lib/theme";
 
-type Theme = "light" | "dark";
+const LABELS: Record<ThemePreference, string> = {
+  light: "Light",
+  dark: "Dark",
+  system: "System"
+};
+
+const NEXT: Record<ThemePreference, ThemePreference> = {
+  system: "light",
+  light: "dark",
+  dark: "system"
+};
 
 export function ThemeToggle() {
-  const [theme, setTheme] = useState<Theme>("light");
+  const [preference, setPreference] = useState<ThemePreference>("system");
+  const [resolved, setResolved] = useState<"light" | "dark">("light");
 
   useEffect(() => {
-    const current = document.documentElement.dataset.theme === "dark" ? "dark" : "light";
-    setTheme(current);
+    const sync = () => {
+      setPreference(getStoredTheme());
+      setResolved(getResolvedTheme());
+    };
+    sync();
+    return subscribeAppearance(sync);
   }, []);
 
-  function toggleTheme() {
-    const next = theme === "dark" ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    localStorage.setItem("pricetracked-theme", next);
-    setTheme(next);
+  function cycle() {
+    const next = NEXT[preference];
+    const result = applyThemePreference(next);
+    setPreference(next);
+    setResolved(result);
   }
 
-  const nextTheme = theme === "dark" ? "light" : "dark";
+  const label = LABELS[preference];
 
   return (
     <button
-      className="theme-switch"
+      className="theme-switch icon-button"
       type="button"
-      onClick={toggleTheme}
-      role="switch"
-      aria-checked={theme === "dark"}
-      aria-label={`Switch to ${nextTheme} mode`}
-      title={`Switch to ${nextTheme} mode`}
+      onClick={cycle}
+      aria-label={`Theme: ${label}. Change theme`}
+      title={`Theme: ${label} — switch to ${LABELS[NEXT[preference]]}`}
     >
-      <span className="theme-icon" aria-hidden="true"><Icon name={theme === "dark" ? "sun" : "moon"} size={17} /></span>
-      <span className="theme-text">{theme === "dark" ? "Dark" : "Light"}</span>
+      <span className="theme-icon" aria-hidden="true">
+        <Icon name={resolved === "dark" ? "moon" : "sun"} size={17} />
+      </span>
+      <span className="theme-text">{label}</span>
     </button>
   );
 }

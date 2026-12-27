@@ -595,7 +595,7 @@ export function buildDueProductFilter(now: Date) {
 /**
  * Scan due products. Every product is atomically claimed before fetching, so
  * overlapping cron runs or a manual rescan cannot double-scan. The batch is
- * bounded (CRON_SCAN_LIMIT, default 10) and the run is bounded by a wall-clock
+ * bounded (CRON_SCAN_LIMIT, default 20 = per-viewer quota) and the run is bounded by a wall-clock
  * budget (45s) so the serverless function never exceeds its duration limit.
  * Products are processed sequentially (bounded concurrency = 1) with a short
  * respectful delay between stores.
@@ -606,10 +606,13 @@ export async function scanDueProducts(limit?: number): Promise<DueScanOutcome[]>
   const batchLimit = Math.min(Math.max(limit ?? getCronScanLimit(), 1), 50);
   const startedAt = Date.now();
 
+  // Oldest due slot first, then least-recently-scanned: products that missed a
+  // run stay at the front of the queue instead of being starved behind newly
+  // due products (fair round-robin with the default batch = per-user quota).
   const due = await db
     .collection<ProductDocument>("products")
     .find(buildDueProductFilter(now))
-    .sort({ nextScanAt: 1 })
+    .sort({ nextScanAt: 1, lastScannedAt: 1 })
     .limit(batchLimit)
     .toArray();
 

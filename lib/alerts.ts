@@ -103,16 +103,20 @@ export async function updateAlertEmailStatus(
   }
 }
 
-/** Latest alert events for a user, newest-first capped to recent history. */
-export async function loadAlertEvents(userId: string, limit = 20): Promise<AlertEventView[]> {
-  const db = await getDb();
-  const events = await db
-    .collection<AlertEventDocument>("alert_events")
-    .find({ userId })
-    .sort({ observedAt: -1 })
-    .limit(limit)
-    .toArray();
+export type AlertFilter = "all" | "unread" | "target" | "auto";
 
+export type AlertPage = {
+  alerts: AlertEventView[];
+  total: number;
+  unreadCount: number;
+  page: number;
+  limit: number;
+};
+
+async function enrichAlertEvents(
+  events: AlertEventDocument[],
+  db: Awaited<ReturnType<typeof getDb>>
+): Promise<AlertEventView[]> {
   if (events.length === 0) return [];
 
   const productIds = [...new Set(events.map((event) => event.productId))];
@@ -140,6 +144,83 @@ export async function loadAlertEvents(userId: string, limit = 20): Promise<Alert
     emailStatus: event.emailStatus,
     read: event.readAt != null
   }));
+}
+
+/** Latest alert events for a user, newest-first capped to recent history. */
+export async function loadAlertEvents(userId: string, limit = 20): Promise<AlertEventView[]> {
+  const db = await getDb();
+  const events = await db
+    .collection<AlertEventDocument>("alert_events")
+    .find({ userId })
+    .sort({ observedAt: -1 })
+    .limit(limit)
+    .toArray();
+
+  return enrichAlertEvents(events, db);
+}
+
+/**
+ * Filtered, paginated alert inbox query. Supports `all | unread | target | auto`
+ * so the /alerts inbox can paginate without loading the entire history.
+ */
+export async function queryAlertEvents(
+  userId: string,
+  options: { filter?: AlertFilter; page?: number; limit?: number } = {}
+): Promise<AlertPage> {
+  const db = await getDb();
+  const filter: Record<string, unknown> = { userId };
+  if (options.filter === "unread") filter.readAt = { $exists: false };
+  if (options.filter === "target") {
+    filter.$or = [{ kind: { $exists: false } }, { kind: "target" }];
+  }
+  if (options.filter === "auto") filter.kind = "auto_low";
+
+  const page = Math.max(1, Math.floor(options.page ?? 1));
+  const limit = Math.min(100, Math.max(1, Math.floor(options.limit ?? 20)));
+  const collection = db.collection<AlertEventDocument>("alert_events");
+  const [events, total, unreadCount] = await Promise.all([
+    collection
+      .find(filter)
+      .sort({ observedAt: -1 })
+      .skip((page - 1) * limit)
+      .limit(limit)
+      .toArray(),
+    collection.countDocuments(filter),
+    countUnreadAlerts(userId)
+  ]);
+
+  const alerts = await enrichAlertEvents(events, db);
+  return { alerts, total, unreadCount, page, limit };
+}
+
+/** Lightweight unread count for nav badges (guests never call this). */
+export async function countUnreadAlerts(userId: string): Promise<number> {
+  try {
+    const db = await getDb();
+    return await db
+      .collection<AlertEventDocument>("alert_events")
+      .countDocuments({ userId, readAt: { $exists: false } });
+  } catch {
+    return 0;
+  }
+}
+
+/** Mark one alert read or unread. Returns true when the owned event exists. */
+export async function setAlertReadState(
+  userId: string,
+  id: string,
+  read: boolean
+): Promise<boolean> {
+  if (!ObjectId.isValid(id)) return false;
+  const db = await getDb();
+  const result = read
+    ? await db
+        .collection<AlertEventDocument>("alert_events")
+        .updateOne({ _id: new ObjectId(id), userId }, { $set: { readAt: new Date() } })
+    : await db
+        .collection<AlertEventDocument>("alert_events")
+        .updateOne({ _id: new ObjectId(id), userId }, { $unset: { readAt: "" } });
+  return (result.matchedCount ?? 0) > 0;
 }
 
 /** Mark one event (or all) as read. Returns the number of events updated. */

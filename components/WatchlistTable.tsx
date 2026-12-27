@@ -3,10 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { getStoreLabel } from "@/lib/stores";
+import { getStoreLabel } from "@/lib/store-shared";
+import { formatMoney } from "@/lib/format";
 import type { StoreKey } from "@/lib/types";
 import { Icon } from "@/components/Icons";
 import { ProductImage } from "@/components/ProductImage";
+import { Sparkline } from "@/components/Sparkline";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { WatchlistSkeletonRows } from "@/components/Skeleton";
+import { useToast } from "@/components/Toast";
 
 export type WatchlistProduct = {
   _id: string;
@@ -25,6 +30,8 @@ export type WatchlistProduct = {
   targetPriceReached?: boolean;
   targetAlertEnabled?: boolean;
   lastScannedAt?: string | null;
+  nextScanAt?: string | null;
+  sparkline?: number[];
   lastError?: string;
   status: "fresh" | "stale" | "error" | "paused";
   insight?: {
@@ -42,16 +49,24 @@ const PAGE_SIZE = 20;
 
 const STATUS_LABELS: Record<WatchlistProduct["status"], string> = {
   fresh: "Fresh",
-  stale: "Stale",
+  stale: "Check delayed",
   error: "Needs attention",
   paused: "Paused"
 };
 
-function relativeTime(iso: string | null | undefined): string {
-  if (!iso) return "waiting";
+const FILTER_CHIPS = [
+  { id: "", label: "All" },
+  { id: "reached", label: "On target" },
+  { id: "drop", label: "Real drop" },
+  { id: "attention", label: "Needs attention" },
+  { id: "paused", label: "Paused" }
+] as const;
+
+function relativeTime(iso: string | null | undefined, now: number): string {
+  if (!iso) return "waiting for first scan";
   const then = new Date(iso).getTime();
-  if (Number.isNaN(then)) return "waiting";
-  const seconds = Math.round((Date.now() - then) / 1000);
+  if (Number.isNaN(then)) return "waiting for first scan";
+  const seconds = Math.round((now - then) / 1000);
   if (seconds < 60) return "just now";
   const minutes = Math.round(seconds / 60);
   if (minutes < 60) return `${minutes}m ago`;
@@ -62,43 +77,58 @@ function relativeTime(iso: string | null | undefined): string {
   return new Intl.DateTimeFormat("en", { month: "short", day: "numeric" }).format(new Date(then));
 }
 
-function formatMoney(value: number | undefined, currency: string): string {
-  if (value === undefined) return "—";
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    maximumFractionDigits: 0
-  }).format(value);
+function nextCheckLabel(iso: string | null | undefined, active: boolean, now: number): string {
+  if (!active) return "Tracking paused";
+  if (!iso) return "Next check scheduled daily";
+  const then = new Date(iso).getTime();
+  if (Number.isNaN(then)) return "Next check scheduled daily";
+  const diff = then - now;
+  if (diff <= 0) return "Check due at next daily run";
+  const hours = Math.round(diff / 3600000);
+  if (hours < 1) return "Next check in under 1h";
+  if (hours < 48) return `Next check in ~${hours}h`;
+  const days = Math.round(hours / 24);
+  return `Next check in ~${days}d`;
 }
 
 /**
- * Watchlist list in the classic card layout with the management features
- * added in 2.2.0: URL-driven search / store / status filters, sorting,
- * pagination and row actions (rescan, pause/resume, remove).
+ * Watchlist workspace list: URL-driven search/store/status filter chips, sort,
+ * pagination, sparkline + next-check ETA per row, overflow menu actions,
+ * optimistic row updates, confirm dialog + undo toast for removal.
  */
 export function WatchlistTable({
   initialProducts,
   initialTotal,
   stores,
   signedIn,
-  summary
+  summary,
+  initialNow
 }: {
   initialProducts: WatchlistProduct[];
   initialTotal: number;
   stores: string[];
   signedIn: boolean;
-  summary: { tracking: number; reached: number; attention: number };
+  summary: { tracking: number; reached: number; attention: number; realDrops?: number };
+  initialNow: number;
 }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const { announce } = useToast();
 
+  const [now, setNow] = useState(initialNow);
   const [products, setProducts] = useState<WatchlistProduct[]>(initialProducts);
   const [total, setTotal] = useState(initialTotal);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [rowBusy, setRowBusy] = useState<string | null>(null);
-  const [rowNotice, setRowNotice] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [searchText, setSearchText] = useState(searchParams.get("q") ?? "");
+  const [confirmProduct, setConfirmProduct] = useState<WatchlistProduct | null>(null);
+  const [removing, setRemoving] = useState(false);
+  const abortRef = useRef<AbortController | null>(null);
+  const firstRun = useRef(true);
+  const searchRef = useRef<HTMLInputElement>(null);
+  const listHeadingRef = useRef<HTMLSpanElement>(null);
 
   const q = searchParams.get("q") ?? "";
   const store = searchParams.get("store") ?? "";
@@ -106,19 +136,27 @@ export function WatchlistTable({
   const sort = searchParams.get("sort") ?? "latest";
   const page = Math.max(1, Number.parseInt(searchParams.get("page") ?? "1", 10) || 1);
 
+  // Keep relative times fresh after hydration; the first render uses the
+  // server timestamp so markup matches on both sides.
+  useEffect(() => {
+    setNow(Date.now());
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // Keep input in sync when navigation clears filters.
+  useEffect(() => {
+    setSearchText(q);
+  }, [q]);
+
   const updateParams = useCallback(
     (next: Record<string, string | number | undefined>) => {
       const params = new URLSearchParams(searchParams.toString());
       for (const [key, value] of Object.entries(next)) {
-        if (value === undefined || value === "") {
-          params.delete(key);
-        } else if (key === "page" && Number(value) <= 1) {
-          params.delete(key);
-        } else if (key === "sort" && value === "latest") {
-          params.delete(key);
-        } else {
-          params.set(key, String(value));
-        }
+        if (value === undefined || value === "") params.delete(key);
+        else if (key === "page" && Number(value) <= 1) params.delete(key);
+        else if (key === "sort" && value === "latest") params.delete(key);
+        else params.set(key, String(value));
       }
       const query = params.toString();
       router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
@@ -126,7 +164,19 @@ export function WatchlistTable({
     [pathname, router, searchParams]
   );
 
+  // Debounced search input → URL param (single data path).
+  useEffect(() => {
+    if (searchText === q) return;
+    const timer = setTimeout(() => {
+      updateParams({ q: searchText.trim() || undefined, page: 1 });
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [searchText, q, updateParams]);
+
   const fetchList = useCallback(async () => {
+    abortRef.current?.abort();
+    const controller = new AbortController();
+    abortRef.current = controller;
     setLoading(true);
     setLoadError(null);
     try {
@@ -135,24 +185,25 @@ export function WatchlistTable({
       if (store) params.set("store", store);
       if (status) params.set("status", status);
       if (sort && sort !== "latest") params.set("sort", sort);
-      const response = await fetch(`/api/products?${params.toString()}`, { credentials: "include" });
+      const response = await fetch(`/api/products?${params.toString()}`, {
+        credentials: "include",
+        signal: controller.signal
+      });
       if (!response.ok) {
         setLoadError("Could not load your watchlist. Please try again.");
         return;
       }
-      const data = (await response.json()) as { products: WatchlistProduct[]; total: number };
+      const data = (await response.json()) as { products?: WatchlistProduct[]; total?: number };
       setProducts(data.products ?? []);
       setTotal(data.total ?? 0);
-    } catch {
+    } catch (error) {
+      if ((error as { name?: string })?.name === "AbortError") return;
       setLoadError("Could not load your watchlist. Please try again.");
     } finally {
-      setLoading(false);
+      if (abortRef.current === controller) setLoading(false);
     }
   }, [page, q, store, status, sort]);
 
-  // Refetch when URL-driven filter state changes; skip the first render since
-  // the server already rendered the matching page.
-  const firstRun = useRef(true);
   useEffect(() => {
     if (firstRun.current) {
       firstRun.current = false;
@@ -161,205 +212,320 @@ export function WatchlistTable({
     void fetchList();
   }, [fetchList]);
 
+  useEffect(() => {
+    return () => abortRef.current?.abort();
+  }, []);
+
   async function rescan(product: WatchlistProduct) {
-    setRowBusy(product._id);
-    setRowNotice(null);
+    setBusyId(product._id);
     try {
       const response = await fetch(`/api/products/${product._id}/scan`, {
         method: "POST",
         credentials: "include"
       });
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       if (response.status === 429) {
-        setRowNotice("A scan was already requested recently — it will run at the next scheduled slot.");
+        announce(
+          payload?.error || "A scan was requested recently — it will run at the next scheduled slot.",
+          { tone: "error" }
+        );
       } else if (response.status === 409) {
-        setRowNotice("A scan is already running for this product.");
+        announce("A scan is already running for this product.", { tone: "error" });
       } else if (!response.ok) {
-        setRowNotice("The scan could not be started. Please try again.");
+        announce(payload?.error || "The scan could not be started. Please try again.", { tone: "error" });
       } else {
-        setRowNotice("Scan requested — it will refresh at the next slot.");
+        announce("Scan requested — it will run at the next scheduled slot.");
+        router.refresh();
       }
-      await fetchList();
-      router.refresh();
     } catch {
-      setRowNotice("The scan could not be started. Please try again.");
+      announce("The scan could not be started. Please try again.", { tone: "error" });
     } finally {
-      setRowBusy(null);
+      setBusyId(null);
     }
   }
 
   async function togglePause(product: WatchlistProduct) {
-    setRowBusy(product._id);
-    setRowNotice(null);
+    const nextActive = !product.active;
+    setBusyId(product._id);
+    const previous = products;
+    setProducts((current) =>
+      current.map((item) =>
+        item._id === product._id
+          ? { ...item, active: nextActive, status: nextActive ? (item.lastError ? "error" : "fresh") : "paused" }
+          : item
+      )
+    );
     try {
       const response = await fetch(`/api/products/${product._id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ active: !product.active }),
+        body: JSON.stringify({ active: nextActive }),
         credentials: "include"
       });
       if (!response.ok) {
-        setRowNotice("Could not update the tracking state. Please try again.");
+        setProducts(previous);
+        announce("Could not update the tracking state. Please try again.", { tone: "error" });
+        return;
       }
-      await fetchList();
+      announce(nextActive ? "Tracking resumed." : "Tracking paused — the price history is kept.");
       router.refresh();
     } catch {
-      setRowNotice("Could not update the tracking state. Please try again.");
+      setProducts(previous);
+      announce("Could not update the tracking state. Please try again.", { tone: "error" });
     } finally {
-      setRowBusy(null);
+      setBusyId(null);
     }
   }
 
-  async function remove(product: WatchlistProduct) {
-    if (!window.confirm(`Stop tracking "${product.title}"? Its saved history is removed too.`)) {
-      return;
-    }
-    setRowBusy(product._id);
-    setRowNotice(null);
+  async function confirmRemove() {
+    const product = confirmProduct;
+    if (!product) return;
+    setRemoving(true);
+    setBusyId(product._id);
     try {
       const response = await fetch(`/api/products/${product._id}`, {
         method: "DELETE",
         credentials: "include"
       });
       if (!response.ok) {
-        setRowNotice("Could not remove the product. Please try again.");
+        announce("Could not remove the product. Please try again.", { tone: "error" });
+        return;
       }
-      await fetchList();
+      setProducts((current) => current.filter((item) => item._id !== product._id));
+      setTotal((current) => Math.max(0, current - 1));
+      setConfirmProduct(null);
+      announce(`Removed “${product.title}” from your watchlist.`, {
+        actionLabel: "Undo",
+        onAction: async () => {
+          try {
+            const restore = await fetch("/api/products", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ url: product.url }),
+              credentials: "include"
+            });
+            if (!restore.ok) {
+              const payload = (await restore.json().catch(() => null)) as { error?: string } | null;
+              announce(payload?.error || "Could not restore the product.", { tone: "error" });
+              return;
+            }
+            announce("Product restored — a fresh observation will be saved.");
+            await fetchList();
+            router.refresh();
+          } catch {
+            announce("Could not restore the product.", { tone: "error" });
+          }
+        }
+      });
+      listHeadingRef.current?.focus();
       router.refresh();
     } catch {
-      setRowNotice("Could not remove the product. Please try again.");
+      announce("Could not remove the product. Please try again.", { tone: "error" });
     } finally {
-      setRowBusy(null);
+      setRemoving(false);
+      setBusyId(null);
     }
   }
 
-  const hasFilters = Boolean(q || store || status);
+  const hasFilters = Boolean(q || store || status || sort !== "latest");
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+  function clearFilters() {
+    setSearchText("");
+    updateParams({ q: undefined, store: undefined, status: undefined, sort: undefined, page: undefined });
+  }
 
   if (summary.tracking === 0 && !hasFilters) {
     return (
       <div className="empty-state">
         <div className="empty-icon"><Icon name="spark" size={21} /></div>
         <strong>Start your watchlist.</strong>
-        <p>Paste a product link above or try an example to start tracking prices over time.</p>
-        <a className="text-link" href="#main-content">Add a product ↑</a>
+        <p>
+          Paste a product link to save its first genuine observation. From there we recheck once a
+          day and show whether the price is really low against its own history.
+        </p>
+        <div className="empty-actions">
+          <button
+            type="button"
+            className="button button-primary"
+            onClick={() => window.dispatchEvent(new CustomEvent("pricetracked:open-add"))}
+          >
+            <Icon name="plus" size={16} /> Add a product
+          </button>
+        </div>
       </div>
     );
   }
 
   return (
-    <div>
+    <div className="watchlist-panel">
       {!signedIn ? (
         <div className="guest-sync-banner" role="status">
           <Icon name="lock" size={15} />
-          <span>This watchlist is stored in your current browser. Sign in with Google to sync across your devices.</span>
+          <span>
+            This watchlist is stored in your current browser. Sign in with Google to sync it across
+            your devices.
+          </span>
         </div>
       ) : null}
-
-      <p className="watchlist-summary">
-        {summary.tracking} tracked · {summary.reached} {summary.reached === 1 ? "target" : "targets"} reached ·{" "}
-        {summary.attention} need{summary.attention === 1 ? "s" : ""} attention
-      </p>
 
       {summary.tracking > 0 ? (
-        <div className="watchlist-filters">
-          <label className="sr-only" htmlFor="wl-search">Search watchlist</label>
-          <input
-            id="wl-search"
-            className="filter-input"
-            type="search"
-            placeholder="Search products…"
-            value={q}
-            onChange={(event) => updateParams({ q: event.target.value, page: 1 })}
-          />
-          <label className="sr-only" htmlFor="wl-store">Filter by store</label>
-          <select
-            id="wl-store"
-            className="filter-select"
-            value={store}
-            onChange={(event) => updateParams({ store: event.target.value, page: 1 })}
-          >
-            <option value="">All stores</option>
-            {stores.map((storeKey) => (
-              <option key={storeKey} value={storeKey}>
-                {getStoreLabel(storeKey as StoreKey, undefined, undefined)}
-              </option>
-            ))}
-          </select>
-          <label className="sr-only" htmlFor="wl-status">Filter by status</label>
-          <select
-            id="wl-status"
-            className="filter-select"
-            value={status}
-            onChange={(event) => updateParams({ status: event.target.value, page: 1 })}
-          >
-            <option value="">All statuses</option>
-            <option value="fresh">Fresh</option>
-            <option value="stale">Stale</option>
-            <option value="error">Needs attention</option>
-            <option value="paused">Paused</option>
-          </select>
-          <label className="sr-only" htmlFor="wl-sort">Sort products</label>
-          <select
-            id="wl-sort"
-            className="filter-select"
-            value={sort}
-            onChange={(event) => updateParams({ sort: event.target.value, page: 1 })}
-          >
-            <option value="latest">Latest observation</option>
-            <option value="title">Product name</option>
-            <option value="target">Target proximity</option>
-            <option value="drop">Biggest drop vs usual</option>
-            <option value="lowest">Lowest in 90 days</option>
-          </select>
+        <div className="watchlist-toolbar">
+          <div className="toolbar-row">
+            <div className="search-field">
+              <Icon name="search" size={16} />
+              <label className="sr-only" htmlFor="wl-search">Search watchlist</label>
+              <input
+                id="wl-search"
+                ref={searchRef}
+                className="filter-input"
+                type="search"
+                placeholder="Search products…"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+              />
+              {searchText ? (
+                <button
+                  type="button"
+                  className="search-clear"
+                  onClick={() => {
+                    setSearchText("");
+                    updateParams({ q: undefined, page: 1 });
+                    searchRef.current?.focus();
+                  }}
+                  aria-label="Clear search"
+                >
+                  <Icon name="close" size={14} />
+                </button>
+              ) : null}
+            </div>
+            <label className="sr-only" htmlFor="wl-store">Filter by store</label>
+            <select
+              id="wl-store"
+              className="filter-select"
+              value={store}
+              onChange={(event) => updateParams({ store: event.target.value, page: 1 })}
+            >
+              <option value="">All stores</option>
+              {stores.map((storeKey) => (
+                <option key={storeKey} value={storeKey}>
+                  {getStoreLabel(storeKey as StoreKey, undefined, undefined)}
+                </option>
+              ))}
+            </select>
+            <label className="sr-only" htmlFor="wl-sort">Sort products</label>
+            <select
+              id="wl-sort"
+              className="filter-select"
+              value={sort}
+              onChange={(event) => updateParams({ sort: event.target.value, page: 1 })}
+            >
+              <option value="latest">Latest observation</option>
+              <option value="title">Product name</option>
+              <option value="target">Target proximity</option>
+              <option value="drop">Biggest drop vs usual</option>
+              <option value="lowest">Lowest in 90 days</option>
+            </select>
+          </div>
+          <div className="chip-row" role="group" aria-label="Filter by status">
+            {FILTER_CHIPS.map((chip) => {
+              const active = status === chip.id;
+              return (
+                <button
+                  key={chip.id || "all"}
+                  type="button"
+                  className={`filter-chip${active ? " is-active" : ""}`}
+                  aria-pressed={active}
+                  onClick={() => updateParams({ status: chip.id || undefined, page: 1 })}
+                >
+                  {chip.label}
+                </button>
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
-      {rowNotice ? (
-        <div className="guest-sync-banner" role="status">{rowNotice}</div>
-      ) : null}
+      <p className="watchlist-summary" role="status" aria-live="polite" aria-atomic="true">
+        <span ref={listHeadingRef} tabIndex={-1}>
+          {summary.tracking} tracked · {summary.reached} {summary.reached === 1 ? "target" : "targets"} reached ·{" "}
+          {summary.attention} need{summary.attention === 1 ? "s" : ""} attention
+        </span>
+        {hasFilters ? ` · showing ${total} matching` : ""}
+      </p>
 
       {loadError ? (
-        <div className="service-notice" role="alert">{loadError}</div>
+        <div className="service-notice" role="alert">
+          <Icon name="info" size={15} />
+          <span>{loadError}</span>
+        </div>
       ) : null}
 
-      {loading ? (
-        <div className="guest-sync-banner" role="status"><span className="spinner" aria-hidden="true" /> Updating…</div>
-      ) : null}
-
-      {products.length === 0 && !loading ? (
+      {loading && products.length === 0 ? (
+        <WatchlistSkeletonRows rows={4} />
+      ) : products.length === 0 && !loading ? (
         <div className="empty-state">
           <div className="empty-icon"><Icon name="search" size={21} /></div>
           <strong>No matches.</strong>
           <p>No products match the current search or filters. Try clearing them.</p>
+          <div className="empty-actions">
+            <button type="button" className="button button-secondary" onClick={clearFilters}>
+              Clear filters
+            </button>
+          </div>
         </div>
       ) : (
-        <div className="product-list">
+        <ul className={`product-list${loading ? " is-updating" : ""}`} aria-busy={loading}>
           {products.map((product) => {
             const storeLabel = getStoreLabel(product.store, product.normalizedUrl, product.storeLabel);
             const reached =
               product.targetPrice != null &&
               (product.targetPriceReached ||
                 (product.lastPrice != null && product.lastPrice <= product.targetPrice));
+            const isBusy = busyId === product._id;
 
             return (
-              <article className="product-card watchlist-card" key={product._id}>
-                <Link className="watchlist-thumb" href={`/products/${product._id}`} aria-label={`Open ${product.title}`}>
-                  <ProductImage src={product.imageUrl} alt={product.title} />
+              <li className="product-card watchlist-card" key={product._id}>
+                <Link
+                  className="watchlist-thumb"
+                  href={`/products/${product._id}`}
+                  aria-label={`Open ${product.title}`}
+                  tabIndex={-1}
+                >
+                  <ProductImage src={product.imageUrl} alt="" />
                 </Link>
                 <div className="product-card-main">
-                  <Link className="product-title" href={`/products/${product._id}`}>{product.title}</Link>
+                  <Link className="product-title" href={`/products/${product._id}`}>
+                    {product.title}
+                  </Link>
                   <div className="product-meta">
                     <span className="store-chip">
                       <span className={`store-dot ${product.store}`} aria-hidden="true" />
                       {storeLabel}
                     </span>
                     <span className="scan-status">
-                      <span className={product.status === "error" ? "status-dot error-dot" : "status-dot"} aria-hidden="true" />
-                      {STATUS_LABELS[product.status]} · {relativeTime(product.lastScannedAt)}
+                      <span
+                        className={
+                          product.status === "error"
+                            ? "status-dot error-dot"
+                            : product.status === "paused"
+                            ? "status-dot paused-dot"
+                            : product.status === "stale"
+                            ? "status-dot"
+                            : "status-dot"
+                        }
+                        aria-hidden="true"
+                      />
+                      <span>
+                        {STATUS_LABELS[product.status]} · {relativeTime(product.lastScannedAt, now)}
+                      </span>
                     </span>
                     {product.insight?.isRealDrop && product.insight.percentBelowUsual != null ? (
-                      <span className="deal-pill real-deal" title="Measured against our own observed usual price (P75), not retailer MRP">
-                        ▼ {product.insight.percentBelowUsual}% below usual
+                      <span
+                        className="deal-pill real-deal"
+                        title="Measured against our own observed usual price (P75), not retailer MRP"
+                      >
+                        <Icon name="trend" size={12} /> {product.insight.percentBelowUsual}% below usual
                       </span>
                     ) : product.insight?.isLowestIn90Days ? (
                       <span className="deal-pill real-deal" title="Lowest genuine observation in the last 90 days">
@@ -375,7 +541,7 @@ export function WatchlistTable({
                             : "Retailer-stated MRP — reference only, not a real-drop claim"
                         }
                       >
-                        Retailer MRP {formatMoney(product.mrp, product.currency)}
+                        MRP {formatMoney(product.mrp, product.currency)} · reference only
                         {product.mrpSuspicious ? " · flagged" : ""}
                       </span>
                     ) : null}
@@ -386,45 +552,94 @@ export function WatchlistTable({
                   <strong>{formatMoney(product.lastPrice, product.currency)}</strong>
                   {product.targetPrice ? (
                     <span className={`target-card-badge ${reached ? "reached" : "pending"}`}>
-                      {reached ? "🎯 Target reached" : `🎯 ${formatMoney(product.targetPrice, product.currency)}`}
+                      {reached ? "Target reached" : `Target ${formatMoney(product.targetPrice, product.currency)}`}
                     </span>
                   ) : null}
+                  <Sparkline values={product.sparkline} />
+                  <span className="next-check">
+                    {nextCheckLabel(product.nextScanAt, product.active, now)}
+                  </span>
                 </div>
                 <div className="watchlist-actions">
-                  <button
-                    type="button"
-                    className="wl-action"
-                    onClick={() => rescan(product)}
-                    disabled={rowBusy === product._id}
-                    title="Request a scan now"
-                  >
-                    {rowBusy === product._id ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={13} />}
-                    Rescan
-                  </button>
-                  <button
-                    type="button"
-                    className="wl-action"
-                    onClick={() => togglePause(product)}
-                    disabled={rowBusy === product._id}
-                    title={product.active ? "Pause tracking" : "Resume tracking"}
-                  >
-                    {product.active ? "Pause" : "Resume"}
-                  </button>
-                  <button
-                    type="button"
-                    className="wl-action danger"
-                    onClick={() => remove(product)}
-                    disabled={rowBusy === product._id}
-                    title="Stop tracking this product"
-                    aria-label={`Remove ${product.title}`}
-                  >
-                    <Icon name="trash" size={14} />
-                  </button>
+                  <div className="desktop-only-actions">
+                    <button
+                      type="button"
+                      className="wl-action icon-only"
+                      onClick={() => rescan(product)}
+                      disabled={isBusy}
+                      title="Request a scan now"
+                      aria-label={`Rescan ${product.title}`}
+                    >
+                      {isBusy ? <span className="spinner" aria-hidden="true" /> : <Icon name="refresh" size={14} />}
+                    </button>
+                    <button
+                      type="button"
+                      className="wl-action icon-only"
+                      onClick={() => togglePause(product)}
+                      disabled={isBusy}
+                      title={product.active ? "Pause tracking" : "Resume tracking"}
+                      aria-label={product.active ? `Pause tracking ${product.title}` : `Resume tracking ${product.title}`}
+                    >
+                      <Icon name={product.active ? "pause" : "play"} size={14} />
+                    </button>
+                  </div>
+                  <details className="row-menu">
+                    <summary aria-label={`More actions for ${product.title}`} aria-haspopup="menu">
+                      <Icon name="more" size={16} />
+                    </summary>
+                    <div className="row-menu-popover" role="menu">
+                      <button
+                        type="button"
+                        className="row-menu-item"
+                        role="menuitem"
+                        disabled={isBusy}
+                        onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          void rescan(product);
+                        }}
+                      >
+                        <Icon name="refresh" size={14} /> Rescan now
+                      </button>
+                      <button
+                        type="button"
+                        className="row-menu-item"
+                        role="menuitem"
+                        disabled={isBusy}
+                        onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          void togglePause(product);
+                        }}
+                      >
+                        <Icon name={product.active ? "pause" : "play"} size={14} />
+                        {product.active ? "Pause tracking" : "Resume tracking"}
+                      </button>
+                      <Link
+                        className="row-menu-item"
+                        role="menuitem"
+                        href={`/products/${product._id}#share`}
+                        onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+                      >
+                        <Icon name="share" size={14} /> Share read-only page
+                      </Link>
+                      <button
+                        type="button"
+                        className="row-menu-item danger"
+                        role="menuitem"
+                        disabled={isBusy}
+                        onClick={(event) => {
+                          event.currentTarget.closest("details")?.removeAttribute("open");
+                          setConfirmProduct(product);
+                        }}
+                      >
+                        <Icon name="trash" size={14} /> Remove
+                      </button>
+                    </div>
+                  </details>
                 </div>
-              </article>
+              </li>
             );
           })}
-        </div>
+        </ul>
       )}
 
       {total > PAGE_SIZE ? (
@@ -432,10 +647,10 @@ export function WatchlistTable({
           <span className="list-count">
             Page {page} of {totalPages} · {total} {total === 1 ? "product" : "products"}
           </span>
-          <div className="top-actions">
+          <div className="watchlist-actions">
             <button
               type="button"
-              className="button secondary"
+              className="button button-secondary"
               onClick={() => updateParams({ page: page - 1 })}
               disabled={page <= 1 || loading}
             >
@@ -443,7 +658,7 @@ export function WatchlistTable({
             </button>
             <button
               type="button"
-              className="button secondary"
+              className="button button-secondary"
               onClick={() => updateParams({ page: page + 1 })}
               disabled={page >= totalPages || loading}
             >
@@ -452,6 +667,24 @@ export function WatchlistTable({
           </div>
         </div>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(confirmProduct)}
+        title="Remove from watchlist?"
+        confirmLabel="Remove product"
+        busyLabel="Removing…"
+        busy={removing}
+        danger
+        onConfirm={confirmRemove}
+        onClose={() => {
+          if (!removing) setConfirmProduct(null);
+        }}
+      >
+        <p>
+          Stop tracking <strong>{confirmProduct?.title}</strong>? Its saved price history and alert
+          events for this product are removed too. You can undo right after removing.
+        </p>
+      </ConfirmDialog>
     </div>
   );
 }

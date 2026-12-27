@@ -1,43 +1,168 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icons";
+import { SegmentedControl } from "@/components/SegmentedControl";
+import { Skeleton } from "@/components/Skeleton";
+import { useToast } from "@/components/Toast";
+import { formatDateTime, formatMoney } from "@/lib/format";
 import type { AlertEventView } from "@/lib/types";
+
+type AlertFilter = "all" | "unread" | "target" | "auto";
 
 type Props = {
   initialAlerts: AlertEventView[];
+  initialTotal?: number;
+  initialUnreadCount?: number;
+  initialHasMore?: boolean;
+  initialFilter?: AlertFilter;
+  initialPage?: number;
+  headingLevel?: 2 | 3;
 };
 
+const FILTERS = [
+  { id: "all", label: "All" },
+  { id: "unread", label: "Unread" },
+  { id: "target", label: "Target price" },
+  { id: "auto", label: "Auto-low" }
+] as const;
+
+const PAGE_LIMIT = 20;
+
 /**
- * Compact price-alert history for the watchlist: manual target-price crosses
- * and automatic low-price drops from genuine observations. Email reminders are
- * best-effort (managed in Settings) and the delivery outcome is shown honestly.
- * Each event links to its product detail page and can be marked read or dismissed.
+ * Alert inbox: filters, date groups, read/unread toggles, dismiss with undo
+ * (deferred delete), and load more. Guests never mount this component.
  */
-export function AlertsPanel({ initialAlerts }: Props) {
+export function AlertsPanel({
+  initialAlerts,
+  initialTotal,
+  initialUnreadCount,
+  initialHasMore,
+  initialFilter = "all",
+  initialPage = 1,
+  headingLevel = 2
+}: Props) {
+  const router = useRouter();
+  const { announce } = useToast();
   const [alerts, setAlerts] = useState<AlertEventView[]>(initialAlerts);
+  const [total, setTotal] = useState(initialTotal ?? initialAlerts.length);
+  const [unreadCount, setUnreadCount] = useState(
+    initialUnreadCount ?? initialAlerts.filter((alert) => !alert.read).length
+  );
+  const [hasMore, setHasMore] = useState(
+    initialHasMore ?? initialAlerts.length < (initialTotal ?? initialAlerts.length)
+  );
+  const [filter, setFilter] = useState<AlertFilter>(initialFilter);
+  const [page, setPage] = useState(initialPage);
+  const [loading, setLoading] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [markingAll, setMarkingAll] = useState(false);
   const [error, setError] = useState("");
+  const [today, setToday] = useState("");
+  const listRef = useRef<HTMLElement>(null);
+  const mounted = useRef(false);
+  const deleteTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 
-  const unreadCount = alerts.filter((alert) => !alert.read).length;
+  useEffect(() => {
+    setToday(new Date().toDateString());
+    return () => {
+      for (const timer of deleteTimers.current.values()) clearTimeout(timer);
+      deleteTimers.current.clear();
+    };
+  }, []);
 
-  async function markRead(id: string) {
-    setBusyId(id);
+  const loadAlerts = useCallback(
+    async (nextFilter: AlertFilter, nextPage: number, append: boolean) => {
+      if (append) setLoadingMore(true);
+      else setLoading(true);
+      setError("");
+      try {
+        const params = new URLSearchParams({
+          filter: nextFilter,
+          page: String(nextPage),
+          limit: String(PAGE_LIMIT)
+        });
+        const response = await fetch(`/api/alerts?${params.toString()}`);
+        const payload = (await response.json().catch(() => null)) as
+          | {
+              alerts?: AlertEventView[];
+              total?: number;
+              unreadCount?: number;
+              hasMore?: boolean;
+              error?: string;
+            }
+          | null;
+        if (!response.ok || !payload?.alerts) {
+          setError(payload?.error || "Could not load alerts. Please try again.");
+          return;
+        }
+        setAlerts((current) => (append ? [...current, ...payload.alerts!] : payload.alerts!));
+        setTotal(payload.total ?? payload.alerts.length);
+        setUnreadCount(payload.unreadCount ?? 0);
+        setHasMore(Boolean(payload.hasMore));
+        setPage(nextPage);
+      } catch {
+        setError("Could not load alerts. Check your connection and try again.");
+      } finally {
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    if (!mounted.current) {
+      mounted.current = true;
+      return;
+    }
+    const url = filter === "all" ? "/alerts" : `/alerts?filter=${filter}`;
+    router.replace(url, { scroll: false });
+    void loadAlerts(filter, 1, false);
+  }, [filter, loadAlerts, router]);
+
+  function focusNextAlert(removedId: string) {
+    requestAnimationFrame(() => {
+      const list = listRef.current;
+      if (!list) return;
+      const items = Array.from(list.querySelectorAll<HTMLElement>("[data-alert-id]"));
+      const index = items.findIndex((item) => item.dataset.alertId === removedId);
+      const next = items[Math.max(0, index)] ?? list;
+      next?.focus();
+    });
+  }
+
+  async function toggleRead(alert: AlertEventView) {
+    const nextRead = !alert.read;
+    setBusyId(alert.id);
     setError("");
     try {
       const response = await fetch("/api/alerts", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id })
+        body: JSON.stringify({ id: alert.id, read: nextRead })
       });
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        throw new Error("Could not mark the alert as read.");
+        setError(payload?.error || "Could not update the alert. Please try again.");
+        return;
       }
-      setAlerts((current) => current.map((alert) => (alert.id === id ? { ...alert, read: true } : alert)));
+      if (filter === "unread" && nextRead) {
+        setAlerts((current) => current.filter((item) => item.id !== alert.id));
+        setTotal((count) => Math.max(0, count - 1));
+      } else {
+        setAlerts((current) =>
+          current.map((item) => (item.id === alert.id ? { ...item, read: nextRead } : item))
+        );
+      }
+      setUnreadCount((count) => Math.max(0, count + (nextRead ? -1 : 1)));
+      setError("");
+      focusNextAlert(alert.id);
     } catch {
-      setError("Could not mark the alert as read. Please try again.");
+      setError("Could not update the alert. Check your connection and try again.");
     } finally {
       setBusyId(null);
     }
@@ -52,47 +177,102 @@ export function AlertsPanel({ initialAlerts }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ all: true })
       });
+      const payload = (await response.json().catch(() => null)) as { error?: string } | null;
       if (!response.ok) {
-        throw new Error("Could not mark alerts as read.");
+        setError(payload?.error || "Could not mark alerts as read. Please try again.");
+        return;
       }
-      setAlerts((current) => current.map((alert) => ({ ...alert, read: true })));
+      if (filter === "unread") {
+        setAlerts([]);
+        setTotal(0);
+        setHasMore(false);
+      } else {
+        setAlerts((current) => current.map((alert) => ({ ...alert, read: true })));
+      }
+      setUnreadCount(0);
     } catch {
-      setError("Could not mark alerts as read. Please try again.");
+      setError("Could not mark alerts as read. Check your connection and try again.");
     } finally {
       setMarkingAll(false);
     }
   }
 
-  async function dismiss(id: string) {
-    setBusyId(id);
+  function dismiss(alert: AlertEventView) {
     setError("");
-    try {
-      const response = await fetch(`/api/alerts?id=${encodeURIComponent(id)}`, {
-        method: "DELETE"
-      });
-      if (!response.ok && response.status !== 404) {
-        throw new Error("Could not dismiss the alert.");
+    setAlerts((current) => current.filter((item) => item.id !== alert.id));
+    setTotal((count) => Math.max(0, count - 1));
+    if (!alert.read) setUnreadCount((count) => Math.max(0, count - 1));
+    focusNextAlert(alert.id);
+
+    const timer = setTimeout(async () => {
+      deleteTimers.current.delete(alert.id);
+      try {
+        const response = await fetch(`/api/alerts?id=${encodeURIComponent(alert.id)}`, {
+          method: "DELETE"
+        });
+        if (!response.ok && response.status !== 404) {
+          throw new Error("dismiss failed");
+        }
+      } catch {
+        setAlerts((current) =>
+          [...current, alert].sort(
+            (a, b) => new Date(b.observedAt).getTime() - new Date(a.observedAt).getTime()
+          )
+        );
+        setTotal((count) => count + 1);
+        if (!alert.read) setUnreadCount((count) => count + 1);
+        setError("Could not dismiss the alert. It was restored — please try again.");
       }
-      setAlerts((current) => current.filter((alert) => alert.id !== id));
-    } catch {
-      setError("Could not dismiss the alert. Please try again.");
-    } finally {
-      setBusyId(null);
-    }
+    }, 6500);
+    deleteTimers.current.set(alert.id, timer);
+
+    announce("Alert dismissed.", {
+      actionLabel: "Undo",
+      durationMs: 6000,
+      onAction: () => {
+        const pending = deleteTimers.current.get(alert.id);
+        if (pending) {
+          clearTimeout(pending);
+          deleteTimers.current.delete(alert.id);
+        }
+        setAlerts((current) =>
+          [...current.filter((item) => item.id !== alert.id), alert].sort(
+            (a, b) => new Date(b.observedAt).getTime() - new Date(a.observedAt).getTime()
+          )
+        );
+        setTotal((count) => count + 1);
+        if (!alert.read) setUnreadCount((count) => count + 1);
+        requestAnimationFrame(() => {
+          listRef.current
+            ?.querySelector<HTMLElement>(`[data-alert-id="${CSS.escape(alert.id)}"]`)
+            ?.focus();
+        });
+      }
+    });
+  }
+
+  const HeadingTag = headingLevel === 3 ? "h3" : "h2";
+  const headingId = headingLevel === 3 ? "alerts-compact-heading" : "alerts-inbox-heading";
+
+  const groups: { label: string; items: AlertEventView[] }[] = [];
+  for (const alert of alerts) {
+    const day = new Date(alert.observedAt).toDateString();
+    const label = today && day === today ? "Today" : "Earlier";
+    const last = groups[groups.length - 1];
+    if (last && last.label === label) last.items.push(alert);
+    else groups.push({ label, items: [alert] });
   }
 
   return (
-    <section className="alerts-panel" id="alerts" role="region" aria-labelledby="alerts-heading">
+    <section className="alerts-panel" aria-labelledby={headingId} ref={listRef}>
       <div className="alerts-head">
         <div className="alerts-head-title">
-          <span className="alerts-icon-wrap">
-            <Icon name="bell" size={16} />
-          </span>
+          <span className="alerts-icon-wrap"><Icon name="bell" size={16} /></span>
           <div>
-            <h3 id="alerts-heading">Price alerts</h3>
+            <HeadingTag id={headingId}>Price alerts</HeadingTag>
             <p>
               Target and automatic low-price alerts from genuine scans. Email reminders go to your
-              account email — manage them in <Link href="/settings">Settings</Link>.
+              account email — manage them in <Link href="/settings#notifications">Settings</Link>.
             </p>
           </div>
         </div>
@@ -103,124 +283,139 @@ export function AlertsPanel({ initialAlerts }: Props) {
             </span>
           ) : null}
           {unreadCount > 0 ? (
-            <button
-              type="button"
-              className="alerts-mark-all"
-              onClick={markAllRead}
-              disabled={markingAll}
-            >
+            <button type="button" className="alerts-mark-all" onClick={markAllRead} disabled={markingAll}>
               {markingAll ? "Marking…" : "Mark all read"}
             </button>
           ) : null}
         </div>
       </div>
 
-      {error ? (
-        <p className="alerts-error" role="status" aria-live="polite">
-          {error}
-        </p>
-      ) : null}
+      <div className="alerts-toolbar">
+        <SegmentedControl
+          options={FILTERS.map((item) => ({ id: item.id, label: item.label }))}
+          value={filter}
+          onChange={(id) => setFilter(id as AlertFilter)}
+          ariaLabel="Filter alerts"
+        />
+        <span className="list-count" role="status" aria-live="polite">
+          {loading ? "Loading…" : `${total} ${total === 1 ? "alert" : "alerts"}`}
+        </span>
+      </div>
 
-      {alerts.length === 0 ? (
+      {error ? <p className="alerts-error" role="alert">{error}</p> : null}
+
+      {loading ? (
+        <div className="skeleton-list" aria-hidden="true">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div className="skeleton-card" key={index}>
+              <div className="skeleton-lines">
+                <Skeleton className="skeleton-line skeleton-line-lg" />
+                <Skeleton className="skeleton-line skeleton-line-sm" />
+              </div>
+            </div>
+          ))}
+        </div>
+      ) : alerts.length === 0 ? (
         <div className="alerts-empty">
           <Icon name="bell" size={18} />
           <p>
-            No alerts yet. Set a target price, or wait for a genuine drop well below a
-            product&apos;s normal tracked price — alerts will appear here.
+            {filter === "all"
+              ? "No alerts yet. Set a target price, or wait for a genuine drop well below a product's usual tracked price — alerts will appear here."
+              : "No alerts match this filter."}
           </p>
         </div>
       ) : (
-        <ul className="alerts-list">
-          {alerts.map((alert) => {
-            const isAutoLow = alert.kind === "auto_low";
-            const observed = formatMoney(alert.observedPrice, alert.currency);
-            const baselineText =
-              alert.baseline != null ? ` of ${formatMoney(alert.baseline, alert.currency)}` : "";
-            const dropText = alert.dropPercent != null ? `${alert.dropPercent}% ` : "";
-            return (
-              <li className={`alert-item ${alert.read ? "read" : "unread"}`} key={alert.id}>
-                <Link
-                  className="alert-item-main"
-                  href={`/products/${alert.productId}`}
-                  aria-label={
-                    isAutoLow
-                      ? `${alert.productTitle}: price ${observed} is ${dropText}below its normal price${baselineText}, at or below the low-price threshold of ${formatMoney(alert.target, alert.currency)}`
-                      : `${alert.productTitle}: price ${observed} reached your target of ${formatMoney(alert.target, alert.currency)}`
-                  }
-                >
-                  <span className="alert-item-title">
-                    <span className="alert-item-dot" aria-hidden="true" />
-                    {alert.productTitle}
-                  </span>
-                  <span className="alert-item-meta">
-                    {isAutoLow ? (
-                      <>
-                        <strong>{observed}</strong> is {dropText}below its normal price
-                        {baselineText} · low threshold {formatMoney(alert.target, alert.currency)}
-                      </>
-                    ) : (
-                      <>
-                        <strong>{observed}</strong> met your target of{" "}
-                        {formatMoney(alert.target, alert.currency)}
-                      </>
-                    )}
-                    {alert.productStoreLabel ? ` · ${alert.productStoreLabel}` : ""}
-                  </span>
-                  <span className="alert-item-time" suppressHydrationWarning>
-                    {formatDate(alert.observedAt)}
-                    {alert.read ? "" : " · Unread"}
-                    {alert.emailStatus === "sent"
-                      ? " · Emailed"
-                      : alert.emailStatus === "failed"
-                      ? " · Email failed"
-                      : ""}
-                  </span>
-                </Link>
-                <div className="alert-item-actions">
-                  {!alert.read ? (
-                    <button
-                      type="button"
-                      className="alert-action"
-                      onClick={() => markRead(alert.id)}
-                      disabled={busyId === alert.id}
-                      aria-label={`Mark alert for ${alert.productTitle} as read`}
-                    >
-                      Mark read
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="alert-action dismiss"
-                    onClick={() => dismiss(alert.id)}
-                    disabled={busyId === alert.id}
-                    aria-label={`Dismiss alert for ${alert.productTitle}`}
+        groups.map((group) => (
+          <div key={group.label}>
+            <h3 className="alert-group-heading" suppressHydrationWarning>{group.label}</h3>
+            <ul className="alerts-list">
+              {group.items.map((alert) => {
+                const isAutoLow = alert.kind === "auto_low";
+                const observed = formatMoney(alert.observedPrice, alert.currency);
+                const baselineText =
+                  alert.baseline != null ? ` of ${formatMoney(alert.baseline, alert.currency)}` : "";
+                const dropText = alert.dropPercent != null ? `${alert.dropPercent}% ` : "";
+                const delivery = alert.emailStatus === "sent"
+                  ? "Emailed"
+                  : alert.emailStatus === "failed"
+                    ? "Email failed"
+                    : null;
+                return (
+                  <li
+                    className={`alert-item ${alert.read ? "read" : "unread"}`}
+                    key={alert.id}
+                    data-alert-id={alert.id}
+                    tabIndex={-1}
                   >
-                    Dismiss
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    <Link className="alert-item-main" href={`/products/${alert.productId}`}>
+                      <span className="alert-item-title">
+                        <span className="alert-item-dot" aria-hidden="true" />
+                        {alert.productTitle}
+                        <span className={`alert-type-badge ${alert.kind}`}>
+                          {isAutoLow ? "Auto-low" : "Target"}
+                        </span>
+                      </span>
+                      <span className="alert-item-meta">
+                        {isAutoLow ? (
+                          <>
+                            <strong>{observed}</strong> is {dropText}below its usual price
+                            {baselineText} · low threshold {formatMoney(alert.target, alert.currency)}
+                          </>
+                        ) : (
+                          <>
+                            <strong>{observed}</strong> met your target of{" "}
+                            {formatMoney(alert.target, alert.currency)}
+                          </>
+                        )}
+                        {alert.productStoreLabel ? ` · ${alert.productStoreLabel}` : ""}
+                      </span>
+                      <span className="alert-item-time" suppressHydrationWarning>
+                        {formatDateTime(alert.observedAt)} · In-app
+                        {delivery ? ` · ${delivery}` : ""}
+                        {alert.read ? "" : " · Unread"}
+                      </span>
+                    </Link>
+                    <div className="alert-item-actions">
+                      <button
+                        type="button"
+                        className="alert-action"
+                        onClick={() => void toggleRead(alert)}
+                        disabled={busyId === alert.id}
+                        aria-label={`Mark alert for ${alert.productTitle} as ${alert.read ? "unread" : "read"}`}
+                      >
+                        {busyId === alert.id ? "Saving…" : alert.read ? "Mark unread" : "Mark read"}
+                      </button>
+                      <button
+                        type="button"
+                        className="alert-action dismiss"
+                        onClick={() => dismiss(alert)}
+                        disabled={busyId === alert.id}
+                        aria-label={`Dismiss alert for ${alert.productTitle}`}
+                      >
+                        Dismiss
+                      </button>
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))
       )}
+
+      {hasMore && !loading ? (
+        <div className="alerts-more">
+          <button
+            type="button"
+            className="button button-secondary"
+            onClick={() => void loadAlerts(filter, page + 1, true)}
+            disabled={loadingMore}
+          >
+            {loadingMore ? <span className="spinner" aria-hidden="true" /> : null}
+            {loadingMore ? "Loading…" : "Load more alerts"}
+          </button>
+        </div>
+      ) : null}
     </section>
   );
-}
-
-function formatMoney(value: number, currency: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: currency || "INR",
-    maximumFractionDigits: 0
-  }).format(value);
-}
-
-function formatDate(value: string) {
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit"
-  }).format(new Date(value));
 }

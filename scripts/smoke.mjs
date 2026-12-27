@@ -116,12 +116,41 @@ await check("PWA manifest is served", async () => {
   const { response, text } = await request("/manifest.webmanifest");
   assert(response.status === 200, `expected 200, got ${response.status}`);
   assert(text.includes("PriceTracked"), "manifest missing app name");
+  assert(text.includes("display_override"), "manifest missing display_override");
+  assert(text.includes("shortcuts"), "manifest missing shortcuts");
 });
 
 await check("service worker is served", async () => {
   const { response, text } = await request("/sw.js");
   assert(response.status === 200, `expected 200, got ${response.status}`);
   assert(text.includes("addEventListener"), "service worker missing listener");
+  assert(text.includes("SKIP_WAITING"), "service worker missing update flow");
+});
+
+await check("offline fallback page renders", async () => {
+  const { response, text } = await request("/offline");
+  assert(response.status === 200, `expected 200, got ${response.status}`);
+  assert(text.includes("You") && text.includes("offline"), "offline page missing expected copy");
+});
+
+await check("robots and sitemap are served", async () => {
+  const robots = await request("/robots.txt");
+  assert(robots.response.status === 200, `robots expected 200, got ${robots.response.status}`);
+  const sitemap = await request("/sitemap.xml");
+  assert(sitemap.response.status === 200, `sitemap expected 200, got ${sitemap.response.status}`);
+  assert(sitemap.text.includes("/how-it-works"), "sitemap missing public pages");
+});
+
+await check("alerts API requires sign-in", async () => {
+  const { response, text } = await request("/api/alerts?count=unread");
+  assert(response.status === 401, `expected 401, got ${response.status}`);
+  const body = JSON.parse(text);
+  assert(body.unreadCount === 0, `expected unreadCount 0, got ${body.unreadCount}`);
+});
+
+await check("account export API requires sign-in", async () => {
+  const { response } = await request("/api/account/export");
+  assert(response.status === 401, `expected 401, got ${response.status}`);
 });
 
 await check("unknown share token returns a real 404", async () => {

@@ -1,13 +1,16 @@
+import { OBSERVED_SOURCES } from "@/lib/analytics";
 import { getDb } from "@/lib/db";
 import { loadPriceInsights, type PriceInsight } from "@/lib/price-insights";
-import { getEffectiveScanEveryHours } from "@/lib/schedule";
-import type { ProductDocument } from "@/lib/types";
+import { getStaleThresholdMs } from "@/lib/schedule";
+import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
 
 export type ProductStatus = "fresh" | "stale" | "error" | "paused";
 
 export type ProductWithInsight = ProductDocument & {
   status: ProductStatus;
   insight?: PriceInsight;
+  /** Downsampled recent genuine observations for the tiny list sparkline. */
+  sparkline?: number[];
 };
 
 export type WatchlistQuery = {
@@ -34,8 +37,8 @@ export function productStatus(product: ProductDocument, now: number): ProductSta
   if (!product.active) return "paused";
   if (product.lastError) return "error";
   if (!product.lastScannedAt) return "stale";
-  const cadenceMs = getEffectiveScanEveryHours(product.scanEveryHours) * 60 * 60 * 1000;
-  return now - product.lastScannedAt.getTime() > cadenceMs ? "stale" : "fresh";
+  const thresholdMs = getStaleThresholdMs(product.scanEveryHours);
+  return now - product.lastScannedAt.getTime() > thresholdMs ? "stale" : "fresh";
 }
 
 function sortProducts<T extends ProductWithInsight>(products: T[], sort: string): T[] {
@@ -124,9 +127,19 @@ export async function queryWatchlist(userId: string, query: WatchlistQuery = {})
     status: productStatus(product, now.getTime()),
     insight: product._id ? insights.get(product._id.toString()) : undefined
   }));
-  const filtered = withStatus.filter(
-    (product) => !query.status || query.status === "all" || product.status === query.status
-  );
+  const filtered = withStatus.filter((product) => {
+    const status = query.status;
+    if (!status || status === "all") return true;
+    if (status === "reached") {
+      return Boolean(
+        product.targetPriceReached ||
+          (product.targetPrice != null && product.lastPrice != null && product.lastPrice <= product.targetPrice)
+      );
+    }
+    if (status === "drop") return product.insight?.isRealDrop === true;
+    if (status === "attention") return product.status === "stale" || product.status === "error";
+    return product.status === status;
+  });
 
   const sorted = sortProducts(filtered, query.sort ?? "latest");
   const total = sorted.length;
@@ -134,11 +147,53 @@ export async function queryWatchlist(userId: string, query: WatchlistQuery = {})
   const page = Math.max(1, query.page ?? 1);
   const start = (page - 1) * limit;
 
+  const pageProducts = sorted.slice(start, start + limit);
+  const sparklines = await loadSparklines(pageProducts.map((product) => product._id));
+  const products = pageProducts.map((product) => ({
+    ...product,
+    sparkline: product._id ? sparklines.get(product._id.toString()) : undefined
+  }));
+
   return {
-    products: sorted.slice(start, start + limit),
+    products,
     total,
     stores: [...new Set(all.map((product) => product.store))].sort()
   };
+}
+
+/**
+ * Tiny recent observed series for list sparklines. Best-effort: any failure
+ * simply omits the decorative sparkline rather than breaking the watchlist.
+ */
+async function loadSparklines(ids: Array<ProductDocument["_id"]>): Promise<Map<string, number[]>> {
+  const result = new Map<string, number[]>();
+  const validIds = ids.filter((id): id is NonNullable<typeof id> => Boolean(id));
+  if (validIds.length === 0) return result;
+  try {
+    const db = await getDb();
+    const samples = db.collection<PriceSampleDocument>("price_samples");
+    await Promise.all(
+      validIds.map(async (id) => {
+        try {
+          const rows = await samples
+            .find({ productId: id, source: { $in: [...OBSERVED_SOURCES] } })
+            .sort({ capturedAt: -1 })
+            .limit(18)
+            .toArray();
+          const prices = rows
+            .map((row) => row.price)
+            .filter((price) => typeof price === "number" && Number.isFinite(price))
+            .reverse();
+          if (prices.length > 1) result.set(id.toString(), prices);
+        } catch {
+          // Omit this sparkline only.
+        }
+      })
+    );
+  } catch {
+    return new Map();
+  }
+  return result;
 }
 
 /**
@@ -149,21 +204,33 @@ export async function watchlistSummary(userId: string): Promise<{
   tracking: number;
   reached: number;
   attention: number;
+  realDrops: number;
 }> {
   const db = await getDb();
   const products = await db
     .collection<ProductDocument>("products")
     .find({ userId })
     .toArray();
-  const now = Date.now();
+  const now = new Date();
+
+  let insights: Awaited<ReturnType<typeof loadPriceInsights>> = new Map();
+  try {
+    insights = await loadPriceInsights(products, now);
+  } catch {
+    insights = new Map();
+  }
 
   let reached = 0;
   let attention = 0;
+  let realDrops = 0;
   for (const product of products) {
     if (product.targetPriceReached) reached += 1;
-    const status = productStatus(product, now);
+    const status = productStatus(product, now.getTime());
     if (status === "stale" || status === "error") attention += 1;
+    const insight = product._id ? insights.get(product._id.toString()) : undefined;
+    if (insight?.isRealDrop) realDrops += 1;
   }
 
-  return { tracking: products.length, reached, attention };
+  return { tracking: products.length, reached, attention, realDrops };
 }
+

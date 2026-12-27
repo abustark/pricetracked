@@ -1,91 +1,105 @@
 import Link from "next/link";
 import type { Metadata } from "next";
-import { loadAlertEvents } from "@/lib/alerts";
+import { queryAlertEvents } from "@/lib/alerts";
+import type { AlertFilter } from "@/lib/alerts";
 import { ensureUserEmail } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
-import type { AlertEventView } from "@/lib/types";
+import { AppHeader } from "@/components/AppHeader";
 import { AlertsPanel } from "@/components/AlertsPanel";
 import { AuthButton } from "@/components/AuthButton";
-import { BackButton } from "@/components/BackButton";
+import { Icon } from "@/components/Icons";
 import { SiteFooter } from "@/components/SiteFooter";
-import { ThemeToggle } from "@/components/ThemeToggle";
-import { Icon, LogoMark } from "@/components/Icons";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "Alerts - PriceTracked",
+  title: "Alerts",
   description: "Your target-price and automatic low-price alerts on genuine observed prices."
 };
 
-export default async function AlertsPage() {
-  const viewer = await getViewer();
+type Props = {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+};
 
-  let alerts: AlertEventView[] = [];
+function firstParam(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value) ?? "";
+}
+
+function parseFilter(value: string): AlertFilter {
+  if (value === "unread" || value === "target" || value === "auto") return value;
+  return "all";
+}
+
+export default async function AlertsPage({ searchParams }: Props) {
+  const viewer = await getViewer();
+  const params = await searchParams;
+  const filter = parseFilter(firstParam(params.filter));
+  const page = Math.max(1, Number.parseInt(firstParam(params.page) || "1", 10) || 1);
+  const limit = 20;
+
+  let alerts: Awaited<ReturnType<typeof queryAlertEvents>>["alerts"] = [];
+  let total = 0;
+  let unreadCount = 0;
   let failed = false;
+
   if (viewer.signedIn && viewer.userId) {
     await ensureUserEmail(viewer.userId, viewer.session?.user?.email);
     try {
-      alerts = await loadAlertEvents(viewer.userId, 50);
+      const result = await queryAlertEvents(viewer.userId, { filter, page, limit });
+      alerts = result.alerts;
+      total = result.total;
+      unreadCount = result.unreadCount;
     } catch {
       failed = true;
     }
   }
 
   return (
-    <main className="shell" id="main-content">
-      <BackButton />
-      <header className="topbar">
-        <Link className="brand" href="/" aria-label="PriceTracked home">
-          <LogoMark />
-          <span>PriceTracked</span>
-        </Link>
-        <nav className="main-nav" aria-label="Main navigation">
-          <Link href="/how-it-works">How it works</Link>
-          <Link href="/#watchlist">Watchlist</Link>
-          <Link href="/settings">Settings</Link>
-        </nav>
-        <div className="top-actions">
-          <AuthButton session={viewer.session} />
-          <ThemeToggle />
+    <>
+      <AppHeader />
+      <main className="shell alerts-page" id="main-content" tabIndex={-1}>
+        <div className="alerts-page-head">
+          <div>
+            <p className="eyebrow">Inbox</p>
+            <h1>Alerts</h1>
+            <p className="workspace-sub">
+              Target-price and automatic low-price alerts fire only when a genuine scan observes the
+              price. Email reminders go to your account email — manage them in{" "}
+              <Link href="/settings#notifications">Settings</Link>.
+            </p>
+          </div>
         </div>
-      </header>
 
-      <article className="legal-page">
-        <p className="eyebrow">Alerts</p>
-        <h1>Alerts</h1>
-        <p>
-          Target-price and automatic low-price alerts fire only when a genuine scan observes the
-          price (never from estimated or synthetic history). Email reminders go to your Google
-          account email by default — turn them on or off in <Link href="/settings">Settings</Link>.
-        </p>
-      </article>
-
-      {!viewer.signedIn ? (
-        <div className="guest-sync-banner" role="status">
-          <Icon name="bell" size={15} />
-          <span>Sign in to see your alerts. Use the Google sign-in button in the top bar.</span>
-        </div>
-      ) : failed ? (
-        <div className="service-notice" role="status">
-          <Icon name="globe" size={15} />
-          <span>We couldn&apos;t load your alerts right now. Please refresh in a moment.</span>
-        </div>
-      ) : alerts.length === 0 ? (
-        <div className="empty-state">
-          <div className="empty-icon"><Icon name="bell" size={21} /></div>
-          <strong>No alerts yet.</strong>
-          <p>
-            Set a target price, or wait for a genuine drop well below a product&apos;s normal
-            tracked price — alerts will appear here.
-          </p>
-          <Link className="text-link" href="/#watchlist">Go to your watchlist ↑</Link>
-        </div>
-      ) : (
-        <AlertsPanel initialAlerts={alerts} />
-      )}
-
+        {!viewer.signedIn ? (
+          <div className="empty-state">
+            <div className="empty-icon"><Icon name="bell" size={21} /></div>
+            <strong>Sign in to see your alerts.</strong>
+            <p>
+              Alerts are tied to your account so they can appear here and reach you by email or push
+              when you enable them. Your browser watchlist can be moved over after signing in.
+            </p>
+            <div className="empty-actions">
+              <AuthButton session={null} />
+              <Link className="button button-secondary" href="/">Back to watchlist</Link>
+            </div>
+          </div>
+        ) : failed ? (
+          <div className="service-notice" role="status">
+            <Icon name="globe" size={15} />
+            <span>We couldn&apos;t load your alerts right now. Please refresh in a moment.</span>
+          </div>
+        ) : (
+          <AlertsPanel
+            initialAlerts={alerts}
+            initialTotal={total}
+            initialUnreadCount={unreadCount}
+            initialHasMore={page * limit < total}
+            initialFilter={filter}
+            initialPage={page}
+          />
+        )}
+      </main>
       <SiteFooter />
-    </main>
+    </>
   );
 }

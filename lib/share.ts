@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { ObjectId } from "mongodb";
 import { OBSERVED_SOURCES } from "@/lib/analytics";
 import { getDb } from "@/lib/db";
+import { HISTORY_WINDOW_LIMIT } from "@/lib/history";
 import type { PriceSampleDocument, ProductDocument } from "@/lib/types";
 
 /**
@@ -19,12 +20,16 @@ export function generateShareToken(): string {
   return randomBytes(18).toString("base64url");
 }
 
-export async function createShareToken(productId: ObjectId, userId: string): Promise<string | null> {
+export async function createShareToken(
+  productId: ObjectId,
+  userId: string,
+  options: { rotate?: boolean } = {}
+): Promise<string | null> {
   const db = await getDb();
   const products = db.collection<ProductDocument>("products");
   const product = await products.findOne({ _id: productId, userId });
   if (!product) return null;
-  if (product.shareToken && SHARE_TOKEN_PATTERN.test(product.shareToken)) {
+  if (!options.rotate && product.shareToken && SHARE_TOKEN_PATTERN.test(product.shareToken)) {
     return product.shareToken;
   }
 
@@ -53,9 +58,13 @@ export async function loadSharedProduct(token: string): Promise<ProductDocument 
   return db.collection<ProductDocument>("products").findOne({ shareToken: token });
 }
 
+/**
+ * Shared history uses the exact same display window as the owner product page
+ * so public stats/chart numbers always match the owner view.
+ */
 export async function loadSharedSamples(
   productId: ObjectId,
-  limit = 500
+  limit = HISTORY_WINDOW_LIMIT
 ): Promise<PriceSampleDocument[]> {
   const db = await getDb();
   const samples = await db

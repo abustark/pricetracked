@@ -1,33 +1,39 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
-import { Fraunces, Geist, Geist_Mono, Playfair_Display } from "next/font/google";
+import { Fraunces, Geist } from "next/font/google";
 import "./globals.css";
+import { AppearanceBoot } from "@/components/AppearanceBoot";
 import { ServiceWorkerRegister } from "@/components/ServiceWorkerRegister";
+import { ToastProvider } from "@/components/Toast";
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
-const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap" });
 const fraunces = Fraunces({ subsets: ["latin"], variable: "--font-fraunces", display: "swap" });
-const playfair = Playfair_Display({ subsets: ["latin"], variable: "--font-playfair", display: "swap" });
+
+const SITE_DESCRIPTION =
+  "Track genuine observed price history across Amazon, Flipkart, Myntra, AJIO and the wider web. Set target alerts and see when prices really drop.";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://pricetracked.vercel.app"),
-  title: "PriceTracked - buy at the right time",
-  description:
-    "Track product prices across Amazon, Flipkart, Myntra, AJIO and the wider web with a lightweight price history.",
+  title: {
+    default: "PriceTracked — buy at the right time",
+    template: "%s · PriceTracked"
+  },
+  description: SITE_DESCRIPTION,
+  applicationName: "PriceTracked",
   openGraph: {
-    title: "PriceTracked - buy at the right time",
+    title: "PriceTracked — buy at the right time",
     description:
-      "Price history for online shopping. Paste a product link to see where its price has been before you buy.",
+      "Observed price history for online shopping. Paste a product link to see where its price has been before you buy.",
     siteName: "PriceTracked",
-    type: "website"
+    type: "website",
+    url: "https://pricetracked.vercel.app"
   },
   twitter: {
     card: "summary_large_image",
-    title: "PriceTracked - buy at the right time",
+    title: "PriceTracked — buy at the right time",
     description:
-      "Price history for online shopping. Paste a product link to see where its price has been before you buy."
+      "Observed price history for online shopping. Paste a product link to see where its price has been before you buy."
   },
-  applicationName: "PriceTracked",
   appleWebApp: { capable: true, title: "PriceTracked", statusBarStyle: "default" },
   icons: {
     icon: [
@@ -43,36 +49,42 @@ export const viewport: Viewport = {
   initialScale: 1,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#f7f4ec" },
-    { media: "(prefers-color-scheme: dark)", color: "#0c1414" }
+    { media: "(prefers-color-scheme: dark)", color: "#0b1312" }
   ],
   viewportFit: "cover"
 };
 
+const APPEARANCE_SCRIPT = `
+(function(){
+  try {
+    var saved = localStorage.getItem("pricetracked-theme");
+    var pref = saved === "light" || saved === "dark" || saved === "system" ? saved : "system";
+    var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
+    var theme = pref === "system" ? (prefersDark ? "dark" : "light") : pref;
+    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.themePref = pref;
+    var glass = localStorage.getItem("pricetracked-glass");
+    document.documentElement.dataset.glass = glass === "clear" || glass === "solid" ? glass : "standard";
+  } catch (e) {
+    document.documentElement.dataset.theme = "light";
+    document.documentElement.dataset.glass = "standard";
+  }
+})();
+`;
+
 export default function RootLayout({ children }: Readonly<{ children: ReactNode }>) {
   return (
-    <html
-      lang="en"
-      suppressHydrationWarning
-      className={`${geist.variable} ${geistMono.variable} ${fraunces.variable} ${playfair.variable}`}
-    >
+    <html lang="en" suppressHydrationWarning className={`${geist.variable} ${fraunces.variable}`}>
       <head>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `
-              try {
-                var saved = localStorage.getItem("pricetracked-theme");
-                var prefersDark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-                var theme = saved === "dark" || saved === "light" ? saved : (prefersDark ? "dark" : "light");
-                document.documentElement.dataset.theme = theme;
-              } catch (_) {}
-            `
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
       </head>
       <body>
         <a className="skip-link" href="#main-content">Skip to content</a>
-        <ServiceWorkerRegister />
-        {children}
+        <AppearanceBoot />
+        <ToastProvider>
+          <ServiceWorkerRegister />
+          {children}
+        </ToastProvider>
       </body>
     </html>
   );

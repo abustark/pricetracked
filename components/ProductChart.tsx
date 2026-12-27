@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { Icon } from "@/components/Icons";
 import { PriceChart } from "@/components/PriceChart";
 import { ChartRangeTabs } from "@/components/ChartRangeTabs";
 
@@ -23,11 +24,15 @@ const RANGES = [
 export function ProductChart({
   samples,
   currency,
-  mrp
+  mrp,
+  targetPrice,
+  usualPrice
 }: {
   samples: ChartSample[];
   currency: string;
   mrp?: number;
+  targetPrice?: number;
+  usualPrice?: number;
 }) {
   const [rangeId, setRangeId] = useState<string>("all");
 
@@ -44,8 +49,33 @@ export function ProductChart({
 
   return (
     <>
-      <ChartRangeTabs ranges={[...RANGES]} value={rangeId} onChange={setRangeId} />
-      <PriceChart samples={visibleSamples} currency={currency} mrp={mrp} />
+      <ChartRangeTabs
+        ranges={[...RANGES]}
+        value={rangeId}
+        onChange={(id) => setRangeId(id)}
+        controlsId="price-chart-panel"
+      />
+      <p className="sr-only" role="status" aria-live="polite">
+        Showing {range.label === "ALL" ? "all observed history" : `the last ${range.label}`} —{" "}
+        {visibleSamples.length} {visibleSamples.length === 1 ? "observation" : "observations"}.
+      </p>
+      {visibleSamples.length === 0 && samples.length > 0 ? (
+        <div className="chart-empty" id="price-chart-panel">
+          <span className="empty-icon"><Icon name="trend" size={18} /></span>
+          <p>No observations in this range.</p>
+          <button type="button" className="button button-secondary" onClick={() => setRangeId("all")}>
+            Show ALL history
+          </button>
+        </div>
+      ) : (
+        <PriceChart
+          samples={visibleSamples}
+          currency={currency}
+          mrp={mrp}
+          targetPrice={targetPrice}
+          usualPrice={usualPrice}
+        />
+      )}
     </>
   );
 }
