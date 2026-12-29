@@ -7,7 +7,7 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.0`** (head is `2.2.16` — see below)
+> - **`main` → `2.3.6`** (head is `2.2.16` — see below)
 
 ### 2.2.16 - dedicated paste-link Home, /watchlist route, nav fixes and scanner hardening
 
