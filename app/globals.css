@@ -1251,17 +1251,19 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .input-wrap > svg { color: var(--muted); flex-shrink: 0; }
-.search-input {
+.input-wrap .search-input {
   flex: 1;
   min-width: 0;
   min-height: 40px;
   padding: 6px 4px;
   border: 0;
+  border-radius: 0;
   background: transparent;
+  box-shadow: none;
   font-size: 14px;
 }
-.search-input:focus-visible { outline: none; }
-.search-input:hover { border: 0; }
+.input-wrap .search-input:hover { border: 0; }
+.input-wrap .search-input:focus-visible { outline: none; border: 0; box-shadow: none; }
 .store-detect-chip {
   flex-shrink: 0;
   padding: 3px 9px;
@@ -3529,26 +3531,24 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
     justify-content: center;
     line-height: 1;
   }
+  .mobile-tabbar:has(.tab-add) { grid-template-columns: repeat(6, minmax(0, 1fr)); }
   .tab-add {
-    position: absolute;
-    left: 50%;
-    top: -20px;
-    transform: translateX(-50%);
-    z-index: 1;
+    align-self: center;
+    justify-self: center;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 48px;
-    height: 48px;
+    width: 42px;
+    height: 42px;
     margin: 0;
     border-radius: 50%;
     border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent);
     background: linear-gradient(145deg, var(--accent), var(--accent-strong));
     color: var(--on-accent);
-    box-shadow: 0 8px 20px color-mix(in srgb, var(--accent) 40%, transparent);
+    box-shadow: 0 6px 14px color-mix(in srgb, var(--accent) 34%, transparent);
   }
   :root[data-theme="dark"] .tab-add { color: var(--on-accent); }
-  .tab-add:active { transform: translateX(-50%) scale(0.94); }
+  .tab-add:active { transform: scale(0.94); }
   .tab-more { position: relative; }
   .tab-more > summary { list-style: none; cursor: pointer; }
   .tab-more > summary::-webkit-details-marker { display: none; }
@@ -3581,6 +3581,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
     font-size: 16px;
     min-height: 44px;
   }
+  .input-wrap .search-input { font-size: 16px; min-height: 44px; padding: 6px 4px; border: 0; background: transparent; }
   .button, .button-primary, .button-secondary, .button-ghost, .button-danger, .danger-outline, .alerts-mark-all {
     min-height: 44px;
   }

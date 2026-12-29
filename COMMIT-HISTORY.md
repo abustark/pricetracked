@@ -7,7 +7,17 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.6`** (head is `2.2.16` — see below)
+> - **`main` → `2.3.7`** (head is `2.3.6` — see below)
+
+### 2.3.6 - fix mobile Add button overlap and paste input double box
+
+- **Date**: 2026-12-29
+- **Why**: on mobile the floating Add button overlapped the Alerts tab, and the tracker paste field rendered as two nested boxes because the global `input[type="text"]` rule overrode `.search-input`.
+- **Changes**:
+  - `app/globals.css`: `.input-wrap .search-input` now removes its own border, radius, background and focus box-shadow so the icon, input and Paste button sit in one outer field; kept 16px/44px mobile sizing.
+  - `app/globals.css`: mobile Add is now an in-bar 42px circular button in a 6-column tabbar when present (Home, Watchlist, Add, Alerts, Settings, More) instead of overlapping Alerts; top-level grid remains 5 columns on Home with no Add.
+  - `package.json` version `2.3.6`.
+- **Verification**: pending CI after push.
 
 ### 2.2.16 - dedicated paste-link Home, /watchlist route, nav fixes and scanner hardening
 
