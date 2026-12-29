@@ -3,11 +3,27 @@
 This document tracks every commit following the `2.0.x` versioning schema:
 
 - Sequence: `2.0.1`, `2.0.2`, ..., `2.0.9`, `2.0.10` ➔ `2.1.0`, `2.1.1`, ..., `2.1.10` ➔ `2.2.0`, etc. The third number never exceeds `.10`.
-- Format: `<version> - <short sentence>`
+- Format: `<version> - <short sentence>` (no Co-authored-by or "Generated with" trailers).
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
+- Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.7`** (head is `2.3.6` — see below)
+> - **`main` → `2.3.8`** (head is `2.3.7` — see below)
+
+---
+
+## Commit History
+
+### 2.3.7 - align commit log layout with strict schema and sync version metadata
+
+- **Date**: 2026-12-29
+- **Summary**: moved the `## Commit History` heading above all entries (newest first) to match the abot/cover-letter projects, and synced the repo's existing version surfaces.
+- **Changes**:
+  - `COMMIT-HISTORY.md`: `## Commit History` heading now sits directly under the next-version block; added this entry and set next version to `2.3.8`.
+  - `package.json`: version `2.3.7`.
+  - `public/sw.js`: service worker cache version synced to `v2.3.7`.
+  - `AGENTS.md`: documented the strict schema — patch cap `.10` rollover, `<version> - <short description>`, no trailers, entries under `## Commit History`, and syncing the existing version surfaces (PROJECT-INFO.md updated only when owner requests).
+- **Verification**: docs/metadata only; CI runs on push.
 
 ### 2.3.6 - fix mobile Add button overlap and paste input double box
 
@@ -296,10 +312,6 @@ This document tracks every commit following the `2.0.x` versioning schema:
   - **Tests** (new): `tests/watchlist-query.test.ts` (12) — `productStatus` precedence, search + regex escaping, store/status filters, title/latest/target sorting, pagination bounds, and summary counting via a filter-aware fake collection.
 - **Gate results (this batch)**: `bun run test` **20 files / 184 tests passed**, `bun run typecheck` clean, `bun run lint` clean. Dev server verified: `/`, `/alerts`, `/settings`, `/how-it-works`, `/privacy`, `/terms` and `/products/[id]` all return `200`; workspace, alerts, settings and engineering content render; invalid product id renders the not-found page (only the sandbox's known Google-Fonts egress warnings).
 - **Intentionally deferred**: email/push delivery (in-app alerts only, per owner), variant comparison, demo example page.
-
----
-
-## Commit History
 
 ### 2.0.0 - adopt versioned commits + universal COMMIT-HISTORY.md log
 
