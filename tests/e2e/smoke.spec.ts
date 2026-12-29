@@ -8,7 +8,8 @@ test.describe("PriceTracked browser smoke", () => {
     const nav = page.getByRole("navigation", { name: "Main navigation" });
     await expect(nav).toBeVisible();
     await expect(nav.getByRole("link", { name: "How it works" })).toBeVisible();
-    await expect(nav.getByRole("link", { name: "Watchlist" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Home" })).toBeVisible();
+    await expect(nav.getByRole("link", { name: "Watchlist" })).toHaveAttribute("href", "/watchlist");
     await expect(nav.getByRole("link", { name: "Alerts" })).toBeVisible();
     await expect(nav.getByRole("link", { name: "Settings" })).toBeVisible();
 
@@ -94,15 +95,30 @@ test.describe("PriceTracked browser smoke", () => {
     await expect(html).toHaveAttribute("data-glass", "solid");
   });
 
-  test("mobile tab bar is visible and navigates between pages", async ({ page }) => {
+  test("mobile tab bar hides Add on Home, shows it elsewhere and navigates", async ({ page }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/");
 
     const tabbar = page.getByRole("navigation", { name: "Mobile navigation" });
     await expect(tabbar).toBeVisible();
+    await expect(tabbar.getByRole("link", { name: "Home" })).toBeVisible();
+    await expect(tabbar.getByRole("link", { name: "Watchlist" })).toBeVisible();
+    await expect(tabbar.getByRole("button", { name: "Add a product" })).toHaveCount(0);
+
+    await tabbar.getByRole("link", { name: "Watchlist" }).click();
+    await expect(page).toHaveURL(/\/watchlist$/);
+    await expect(tabbar.getByRole("button", { name: "Add a product" })).toBeVisible();
+
     await tabbar.getByRole("link", { name: "Alerts" }).click();
     await expect(page).toHaveURL(/\/alerts$/);
     await expect(page.getByRole("heading", { level: 1, name: "Alerts" })).toBeVisible();
+  });
+
+  test("watchlist has a dedicated route", async ({ page }) => {
+    await page.goto("/watchlist");
+    await expect(page).toHaveURL(/\/watchlist$/);
+    const main = page.locator("main");
+    await expect(main).toBeVisible();
   });
 
   test("legal pages render", async ({ page }) => {

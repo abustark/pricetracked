@@ -16,7 +16,7 @@ export function SiteFooter() {
         <div className="footer-col">
           <strong>Product</strong>
           <Link href="/how-it-works">How it works</Link>
-          <Link href="/">Watchlist</Link>
+          <Link href="/watchlist">Watchlist</Link>
           <Link href="/#main-content">Track a product</Link>
         </div>
         <div className="footer-col">

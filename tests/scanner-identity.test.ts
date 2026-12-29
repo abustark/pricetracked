@@ -81,6 +81,12 @@ describe("parser identity binding", () => {
     expect(extractRequestedIdentity("https://www.flipkart.com/p/itmabc123", "flipkart")).toBe(
       "itmabc123"
     );
+    expect(
+      extractRequestedIdentity(
+        "https://www.flipkart.com/casio-gbd-200-9dr/p/itmb79af608945b0?pid=WATG73HUFHAEFPEP",
+        "flipkart"
+      )
+    ).toBe("watg73hufhaefpep");
     expect(extractRequestedIdentity("https://www.myntra.com/shoes/1234567/buy", "myntra")).toBe(
       "1234567"
     );

@@ -19,7 +19,7 @@ export default function NotFound() {
             <Link className="button button-primary" href="/?add=1">
               <Icon name="plus" size={15} /> Paste a product link
             </Link>
-            <Link className="button button-secondary" href="/">
+            <Link className="button button-secondary" href="/watchlist">
               Back to watchlist
             </Link>
           </div>

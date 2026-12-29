@@ -80,7 +80,7 @@ export default async function AlertsPage({ searchParams }: Props) {
             </p>
             <div className="empty-actions">
               <AuthButton session={null} />
-              <Link className="button button-secondary" href="/">Back to watchlist</Link>
+              <Link className="button button-secondary" href="/watchlist">Back to watchlist</Link>
             </div>
           </div>
         ) : failed ? (

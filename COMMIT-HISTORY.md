@@ -7,7 +7,23 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - **One version number per agent response / request batch** — not per issue, not per commit: a single owner request (even if it fixes many issues) consumes exactly ONE version number, multiple commits inside one response all take that same number (fold follow-up fixes into it — never burn a second number), and only a genuinely new owner request (a new response turn) advances the number.
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.2.16`** (head is `2.2.15` — see below)
+> - **`main` → `2.2.17`** (head is `2.2.16` — see below)
+
+### 2.2.16 - dedicated paste-link Home, /watchlist route, nav fixes and scanner hardening
+
+- **Date**: 2026-12-29
+- **Why**: owner asked for `/` to be a dedicated paste-link Home (not the watchlist), a separate `/watchlist` page, revised bottom navigation (Home, Watchlist, Alerts, Settings, More; Add hidden on Home and shown elsewhere), GBD-200 price/parser fixes, and text alignment/placement/overlay cleanup.
+- **Changes**:
+  - `app/(home)/page.tsx` + `app/(home)/loading.tsx`: `/` is now a dedicated paste-link Home for signed-in and signed-out visitors (hero with tracker form, honest-by-design showcase, trust cards, steps, CTA); removed the duplicate sample-history `<details>` from the landing (TrackForm owns it); signed-in users get an "Open your watchlist" link.
+  - `app/watchlist/page.tsx` + `app/watchlist/loading.tsx` (new): owns the Watchlist workspace (KPIs, alerts strip, onboarding, WatchlistTable) plus an honest signed-out empty state pointing back to Home/quick-add.
+  - `components/NavLinks.tsx`: desktop nav now includes Home (`/`) and Watchlist (`/watchlist`).
+  - `components/MobileTabBar.tsx`: fixed 5-item layout Home, Watchlist, Alerts, Settings, More; Add is hidden on Home and floats centered above the bar on other pages; added `home` icon.
+  - Internal links updated: footer Watchlist, alerts/not-found/error/product "Back to watchlist" and product BackButton fallback, how-it-works "Open watchlist".
+  - `app/globals.css`: footer aligned to the `.shell` inset on desktop/mobile; mobile tab Add is a centered floating button (no longer pushed into content on Home); footer/content width consistency.
+  - `lib/scanner.ts`: Flipkart identity binding uses the `pid` query SKU when present (matching JSON-LD `sku`), and Flipkart MRP parsing recognises modern strikethrough price markup. Note: live Flipkart HTML still reports ₹12,994 for GBD-200-9DR (MRP ₹12,995) — the ~₹11k search snippet was not the server/geo-rendered page price.
+  - Tests: scanner parsing/identity regression tests for Flipkart pid identity + strikethrough MRP (GBD-200 fixture); Playwright smoke updated for Home/Watchlist nav, conditional Add visibility and `/watchlist`.
+  - `package.json` version `2.2.16`.
+- **Verification**: pending owner-requested local/CI run after push.
 
 ### 2.2.15 - fix CI lint failure and add mandatory CI check rule
 

@@ -124,7 +124,7 @@ export default async function ProductPage({ params }: Props) {
               link instead.
             </p>
             <div className="notfound-actions">
-              <Link className="button button-primary" href="/">
+              <Link className="button button-primary" href="/watchlist">
                 Back to watchlist
               </Link>
             </div>
@@ -251,7 +251,7 @@ async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
   return (
     <>
         <div className="product-breadcrumb">
-          <BackButton fallbackHref="/" label="Back" />
+          <BackButton fallbackHref="/watchlist" label="Back" />
           <span className="muted" aria-hidden="true">/</span>
           <span className="muted">Watchlist</span>
         </div>

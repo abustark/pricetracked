@@ -8,7 +8,7 @@ import { Icon } from "@/components/Icons";
  * otherwise falls back to the provided route (e.g. Watchlist).
  */
 export function BackButton({
-  fallbackHref = "/",
+  fallbackHref = "/watchlist",
   label = "Back"
 }: {
   fallbackHref?: string;

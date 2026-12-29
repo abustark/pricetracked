@@ -294,7 +294,7 @@ export default function HowItWorksPage() {
                 <Link className="button button-primary" href="/?add=1">
                   Track a product <Icon name="arrow" size={15} />
                 </Link>
-                <Link className="button button-secondary" href="/">
+                <Link className="button button-secondary" href="/watchlist">
                   Open watchlist
                 </Link>
               </div>

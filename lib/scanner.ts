@@ -1092,6 +1092,10 @@ export function extractRequestedIdentity(url: string, store: StoreKey): string |
       if (asin) return asin.toUpperCase();
     }
     if (store === "flipkart") {
+      // Modern Flipkart URLs carry the listing SKU in `pid`; JSON-LD exposes
+      // the same value as `sku`. Fall back to the path id on older links.
+      const pid = parsed.searchParams.get("pid");
+      if (pid && /^[A-Za-z0-9_-]{4,}$/.test(pid)) return pid.toLowerCase();
       const id = path.match(/\/p\/([a-z0-9]+)/i)?.[1];
       if (id) return id.toLowerCase();
     }
@@ -1258,6 +1262,7 @@ function parseStoreSpecificMrp(html: string, store: StoreKey): number | undefine
   if (store === "flipkart") {
     candidates.push(
       parseFirst(decoded, /class=["'][^"']*(?:yRaY8j|_2p6MwQ|cPHDOP)[^"']*["'][^>]*>\s*(?:\u20b9|Rs\.?)\s*([0-9,]+(?:\.[0-9]{1,2})?)/i),
+      parseFirst(decoded, /style=["'][^"']*line-through[^"']*["'][^>]*>\s*(?:\u20b9|Rs\.?)?\s*([0-9,]+(?:\.[0-9]{1,2})?)\s*</i),
       parseFirst(decoded, /"mrp"\s*:\s*\{[^{}]*"value"\s*:\s*([0-9,.]+)/i),
       parseFirst(decoded, /"maximumRetailPrice"\s*:\s*([0-9,.]+)/i),
       parseFirst(decoded, /"originalPrice"\s*:\s*([0-9,.]+)/i),

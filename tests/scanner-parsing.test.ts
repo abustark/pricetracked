@@ -97,6 +97,28 @@ describe("product HTML parsing", () => {
     expect(parsed.currency).toBe("USD");
   });
 
+  it("verifies Flipkart JSON-LD identity via pid and reads strikethrough MRP", () => {
+    const html = `<html><head>
+      <title>CASIO GBD-200-9DR G-Shock Dial Lime Green Resin Strap Digital Watch</title>
+      <script type="application/ld+json">
+        [{"@type":"Product","name":"CASIO GBD-200-9DR G-Shock Dial Lime Green Resin Strap Digital Watch","sku":"WATG73HUFHAEFPEP","offers":{"@type":"Offer","price":12994,"priceCurrency":"INR","availability":"https://schema.org/InStock"}}]
+      </script>
+    </head><body>
+      <div class="v1zwn21n"><span>\u20b912,994</span></div>
+      <div style="text-decoration-line:line-through" class="v1zwn21o">12,995</div>
+    </body></html>`;
+
+    const parsed = parseProductHtml(html, "flipkart", {
+      requestedUrl:
+        "https://www.flipkart.com/casio-gbd-200-9dr-g-shock-digital-watch-men/p/itmb79af608945b0?pid=WATG73HUFHAEFPEP"
+    });
+
+    expect(parsed.price).toBe(12994);
+    expect(parsed.mrp).toBe(12995);
+    expect(parsed.identityVerified).toBe(true);
+    expect(parsed.extractionMethod).toBe("jsonld-identity");
+  });
+
   it("does not infer stock from whole-page text (availability stays unknown)", () => {
     const html = `<html><head><title>Sold Out Item</title></head><body>
       <div class="sale-price">999</div>

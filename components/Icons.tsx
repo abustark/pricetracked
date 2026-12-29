@@ -9,6 +9,7 @@ export type IconName =
   | "clock"
   | "close"
   | "globe"
+  | "home"
   | "info"
   | "install"
   | "link"
@@ -75,6 +76,8 @@ export function Icon({ name, size = 18, strokeWidth = 1.8, className }: IconProp
       return <svg {...common}><path d="M6 6l12 12M18 6 6 18" /></svg>;
     case "globe":
       return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M3.7 9h16.6M3.7 15h16.6M12 3.5c2.2 2.3 3.2 5.1 3.2 8.5s-1 6.2-3.2 8.5c-2.2-2.3-3.2-5.1-3.2-8.5s1-6.2 3.2-8.5Z" /></svg>;
+    case "home":
+      return <svg {...common}><path d="M4 10.8 12 4l8 6.8V20a1 1 0 0 1-1 1h-4.5v-5.5h-5V21H5a1 1 0 0 1-1-1v-9.2Z" /></svg>;
     case "info":
       return <svg {...common}><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5M12 8h.01" /></svg>;
     case "install":

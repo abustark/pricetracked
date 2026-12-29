@@ -10,17 +10,32 @@ function openQuickAdd() {
 
 export function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
   const pathname = usePathname() || "/";
+  const isHome = pathname === "/";
+  const watchlistActive = pathname.startsWith("/watchlist");
 
   return (
     <nav className="mobile-tabbar" aria-label="Mobile navigation">
       <Link
         href="/"
-        className={`tab-item${pathname === "/" ? " is-active" : ""}`}
-        aria-current={pathname === "/" ? "page" : undefined}
+        className={`tab-item${isHome ? " is-active" : ""}`}
+        aria-current={isHome ? "page" : undefined}
+      >
+        <Icon name="home" size={20} />
+        <span>Home</span>
+      </Link>
+      <Link
+        href="/watchlist"
+        className={`tab-item${watchlistActive ? " is-active" : ""}`}
+        aria-current={watchlistActive ? "page" : undefined}
       >
         <Icon name="bookmark" size={20} />
         <span>Watchlist</span>
       </Link>
+      {!isHome ? (
+        <button type="button" className="tab-add" onClick={openQuickAdd} aria-label="Add a product">
+          <Icon name="plus" size={22} strokeWidth={2.2} />
+        </button>
+      ) : null}
       <Link
         href="/alerts"
         className={`tab-item${pathname.startsWith("/alerts") ? " is-active" : ""}`}
@@ -32,9 +47,6 @@ export function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
         </span>
         <span>Alerts</span>
       </Link>
-      <button type="button" className="tab-add" onClick={openQuickAdd} aria-label="Add a product">
-        <Icon name="plus" size={22} strokeWidth={2.2} />
-      </button>
       <Link
         href="/settings"
         className={`tab-item${pathname.startsWith("/settings") ? " is-active" : ""}`}
