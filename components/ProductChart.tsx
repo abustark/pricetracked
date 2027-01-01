@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { Icon } from "@/components/Icons";
 import { PriceChart } from "@/components/PriceChart";
 import { ChartRangeTabs } from "@/components/ChartRangeTabs";
@@ -35,6 +35,7 @@ export function ProductChart({
   usualPrice?: number;
 }) {
   const [rangeId, setRangeId] = useState<string>("all");
+  const panelId = useId();
 
   const range = useMemo(
     () => RANGES.find((r) => r.id === rangeId) ?? RANGES[RANGES.length - 1],
@@ -53,14 +54,14 @@ export function ProductChart({
         ranges={[...RANGES]}
         value={rangeId}
         onChange={(id) => setRangeId(id)}
-        controlsId="price-chart-panel"
+        controlsId={`${panelId}-tabs`}
       />
       <p className="sr-only" role="status" aria-live="polite">
         Showing {range.label === "ALL" ? "all observed history" : `the last ${range.label}`} —{" "}
         {visibleSamples.length} {visibleSamples.length === 1 ? "observation" : "observations"}.
       </p>
       {visibleSamples.length === 0 && samples.length > 0 ? (
-        <div className="chart-empty" id="price-chart-panel">
+        <div className="chart-empty" id={panelId}>
           <span className="empty-icon"><Icon name="trend" size={18} /></span>
           <p>No observations in this range.</p>
           <button type="button" className="button button-secondary" onClick={() => setRangeId("all")}>

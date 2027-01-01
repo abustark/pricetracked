@@ -6,6 +6,7 @@ import { ensureUserEmail, getUserEmailPreferences } from "@/lib/preferences";
 import { getViewer } from "@/lib/viewer";
 import { AccountDataPanel } from "@/components/AccountDataPanel";
 import { AppHeader } from "@/components/AppHeader";
+import { AuthButton } from "@/components/AuthButton";
 import { PushSettings } from "@/components/PushSettings";
 import { SettingsPanel } from "@/components/SettingsPanel";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -61,6 +62,7 @@ export default async function SettingsPage() {
             initialEmail={email}
             dropPercent={getLowDropPercent()}
             emailDeliveryConfigured={isEmailConfigured()}
+            signInAction={<AuthButton session={null} />}
           />
 
           <PushSettings

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { AppHeader } from "@/components/AppHeader";
 import { SiteFooter } from "@/components/SiteFooter";
@@ -41,7 +42,7 @@ export default function TermsPage() {
             </li>
             <li>
               No guarantee of any price or discount — confirm at the store before buying. Retailer
-              MRP is shown as reference only, never as a real-drop claim.
+              MRP is shown for context only, not as a measure of real drops.
             </li>
             <li>Product names and trademarks belong to their respective stores.</li>
           </ul>
@@ -53,7 +54,7 @@ export default function TermsPage() {
               product title and observed price history. You can revoke them at any time.
             </li>
             <li>
-              You can export or delete your account data from <a href="/settings#data">Settings</a>.
+              You can export or delete your account data from <Link href="/settings#data">Settings</Link>.
             </li>
           </ul>
 

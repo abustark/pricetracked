@@ -6,7 +6,7 @@
  *  - /offline                  precached static fallback for navigations
  *  - HTML / RSC / /api/*       network-only (never cache personalized or live data)
  */
-const SW_VERSION = "v2.3.7";
+const SW_VERSION = "v2.3.8";
 const STATIC_CACHE = `pricetracked-static-${SW_VERSION}`;
 const ASSET_CACHE = `pricetracked-assets-${SW_VERSION}`;
 const OFFLINE_URL = "/offline";

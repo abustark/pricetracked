@@ -202,8 +202,8 @@ export function BuyAdviceCard({
             ) : null}
           </div>
           <p>
-            A real drop is measured only against our own observed history — never against retailer
-            MRP. <Link href="/how-it-works#price-math">Read the full price math</Link>.
+            A real drop is measured only against observed price history, with retailer MRP kept as
+            context. <Link href="/how-it-works#price-math">Read the full price math</Link>.
           </p>
         </div>
       </details>

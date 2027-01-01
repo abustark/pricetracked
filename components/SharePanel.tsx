@@ -25,7 +25,7 @@ export function SharePanel({
     setCanWebShare(typeof navigator !== "undefined" && typeof navigator.share === "function");
   }, []);
 
-  const shareUrl = token ? `${origin || ""}${origin ? "" : ""}/share/${token}` : undefined;
+  const shareUrl = token ? `${origin}/share/${token}` : undefined;
 
   function focusUrl() {
     requestAnimationFrame(() => {
@@ -118,8 +118,8 @@ export function SharePanel({
         <div>
           <h2 id="share-heading">Share read-only page</h2>
           <p className="email-rule">
-            Creates a public page with observed price history and a generated preview card. No
-            account info, alerts, targets or edit access — revoke it any time.
+            A public read-only page with observed price history and a preview card. Account info,
+            alerts and targets stay private. Revoke it any time.
           </p>
         </div>
       </div>
@@ -169,8 +169,8 @@ export function SharePanel({
             </button>
           </div>
           <p className="support-line">
-            Preview hint: the link opens a read-only page with the price chart, observed stats, and a
-            generated preview card showing the observed range — never retailer MRP as a discount.
+            The link opens a read-only page with the price chart, observed stats and a share preview
+            card built from the observed price range.
           </p>
         </>
       ) : (

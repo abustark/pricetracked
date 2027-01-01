@@ -18,6 +18,7 @@ import { formatDate, formatMoney, formatShortDate } from "@/lib/format";
 import { getViewer } from "@/lib/viewer";
 import type { ProductDocument } from "@/lib/types";
 import { AppHeader } from "@/components/AppHeader";
+import { AuthButton } from "@/components/AuthButton";
 import { BackButton } from "@/components/BackButton";
 import { BuyAdviceCard } from "@/components/BuyAdviceCard";
 import { CompareLinks } from "@/components/CompareLinks";
@@ -124,7 +125,8 @@ export default async function ProductPage({ params }: Props) {
               link instead.
             </p>
             <div className="notfound-actions">
-              <Link className="button button-primary" href="/watchlist">
+              <AuthButton session={null} />
+              <Link className="button button-secondary" href="/watchlist">
                 Back to watchlist
               </Link>
             </div>
@@ -250,11 +252,11 @@ async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
 
   return (
     <>
-        <div className="product-breadcrumb">
+        <nav className="product-breadcrumb" aria-label="Breadcrumb">
           <BackButton fallbackHref="/watchlist" label="Back" />
           <span className="muted" aria-hidden="true">/</span>
-          <span className="muted">Watchlist</span>
-        </div>
+          <Link className="breadcrumb-link" href="/watchlist">Watchlist</Link>
+        </nav>
 
         <section className="product-hero" id="product-hero" aria-labelledby="product-title">
           <div className="product-hero-grid">
@@ -285,8 +287,8 @@ async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
                 <p className="mrp-warning">
                   <Icon name="info" size={13} />
                   <span>
-                    Retailer-stated MRP looks inflated against our observed prices — flagged, and
-                    never counted as a real discount. <Link href="/how-it-works#price-math">Why</Link>
+                    Retailer MRP is well above observed prices, so it&apos;s flagged and left out of
+                    drop and alert math. <Link href="/how-it-works#price-math">Why</Link>
                   </span>
                 </p>
               ) : null}
@@ -296,9 +298,9 @@ async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
               <span>Current price</span>
               <strong>{product.lastPrice != null ? formatMoney(product.lastPrice, product.currency) : "—"}</strong>
               {mrpReference ? (
-                <small className="mrp-reference" title="Retailer-stated MRP — reference only, not a real-drop claim">
-                  MRP {formatMoney(mrpReference, product.currency)} · reference only
-                  {product.mrpSuspicious ? " · flagged" : ""}
+                <small className="mrp-reference" title="Retailer-stated MRP (context price)">
+                  MRP {formatMoney(mrpReference, product.currency)}
+                  {product.mrpSuspicious ? " · above observed range" : ""}
                 </small>
               ) : null}
             </div>
@@ -338,7 +340,8 @@ async function ProductDetail({ id, product, viewer }: ProductDetailProps) {
             <div>
               <h2 id="price-history-heading">Price history</h2>
               <p className="email-rule">
-                Genuine direct and proxy observations only. MRP is shown as a reference line, not a drop.
+                Every point is a recorded direct or proxy scan. MRP is shown as the store&apos;s
+                listed price for context.
               </p>
             </div>
           </div>

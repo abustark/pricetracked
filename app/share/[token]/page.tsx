@@ -83,7 +83,7 @@ export default async function SharedProductPage({ params }: Props) {
       </header>
       <main className="shell share-page" id="main-content" tabIndex={-1}>
       <p className="share-readonly-note">
-        <Icon name="lock" size={13} /> Public read-only price history. No account details, alerts or edit access.
+        <Icon name="lock" size={13} /> Public read-only price history — no account details or edit access.
       </p>
 
       <section className="product-hero" aria-labelledby="shared-product-title">
@@ -129,9 +129,9 @@ export default async function SharedProductPage({ params }: Props) {
             <span>Current price</span>
             <strong>{product.lastPrice != null ? formatMoney(product.lastPrice, currency) : "—"}</strong>
             {mrpReference ? (
-              <small className="mrp-reference" title="Retailer-stated MRP — reference only, not a real-drop claim">
-                MRP {formatMoney(mrpReference, currency)} · reference only
-                {product.mrpSuspicious ? " · flagged" : ""}
+              <small className="mrp-reference" title="Retailer-stated MRP (context price)">
+                MRP {formatMoney(mrpReference, currency)}
+                {product.mrpSuspicious ? " · above observed range" : ""}
               </small>
             ) : null}
           </div>
@@ -149,8 +149,8 @@ export default async function SharedProductPage({ params }: Props) {
           <div>
             <h2 id="shared-chart-heading">Observed price history</h2>
             <p className="email-rule">
-              Genuine direct and proxy observations only. Stats use the same history window as the
-              owner view.
+              Recorded direct and proxy scan observations, with stats from the same history window as
+              the owner view.
             </p>
           </div>
         </div>
@@ -195,7 +195,7 @@ export default async function SharedProductPage({ params }: Props) {
       <section className="share-cta" aria-label="Track your own prices">
         <div>
           <h2>Track any product&apos;s observed price history.</h2>
-          <p>Paste a product link, set a target, and see real drops against the usual observed price — never retailer MRP.</p>
+          <p>Paste a product link, set a target, and see drops against the product&apos;s usual observed price.</p>
         </div>
         <div className="cta-actions">
           <Link className="button button-primary" href="/">

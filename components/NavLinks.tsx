@@ -17,7 +17,10 @@ export function NavLinks({ unreadCount = 0 }: { unreadCount?: number }) {
   return (
     <nav className="main-nav nav-pills" aria-label="Main navigation">
       {ITEMS.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active =
+          item.href === "/"
+            ? pathname === "/" || pathname.startsWith("/products")
+            : pathname.startsWith(item.href);
         return (
           <Link
             key={item.href}

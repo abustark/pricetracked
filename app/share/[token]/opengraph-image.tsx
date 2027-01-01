@@ -115,7 +115,7 @@ export default async function SharedProductOgImage({ params }: Props) {
     : "No genuine observations yet";
   const mrp =
     product.mrp && product.lastPrice && product.mrp > product.lastPrice
-      ? `Retailer-stated MRP ${formatMoney(product.mrp, currency)} · reference only${product.mrpSuspicious ? " · flagged as inflated" : ""}`
+      ? `MRP ${formatMoney(product.mrp, currency)}${product.mrpSuspicious ? " · above observed range" : ""}`
       : null;
 
   return new ImageResponse(
@@ -216,7 +216,7 @@ export default async function SharedProductOgImage({ params }: Props) {
         </div>
 
         <div style={{ display: "flex", fontSize: 18, color: "#52605c" }}>
-          Real drops measured only against genuine observed prices — never retailer MRP.
+          Real drops measured against genuine observed prices.
         </div>
       </div>
     ),

@@ -151,7 +151,7 @@ export function TargetPriceAlert({
     void handleSave(Math.round(num));
   }
 
-  const presets = currentPrice
+  const presetCandidates = currentPrice
     ? [
         { label: "-5%", price: Math.round(currentPrice * 0.95) },
         { label: "-10%", price: Math.round(currentPrice * 0.9) },
@@ -161,6 +161,13 @@ export function TargetPriceAlert({
           : [])
       ]
     : [];
+  const seenPresetPrices = new Set<number>();
+  const presets = presetCandidates.filter((preset) => {
+    if (preset.price <= 0 || preset.price >= currentPrice!) return false;
+    if (seenPresetPrices.has(preset.price)) return false;
+    seenPresetPrices.add(preset.price);
+    return true;
+  });
 
   const isTargetReached = currentPrice != null && targetPrice != null && currentPrice <= targetPrice;
   const difference =
@@ -294,7 +301,7 @@ export function TargetPriceAlert({
                 aria-valuemin={0}
                 aria-valuemax={100}
                 aria-valuenow={progress}
-                aria-valuetext={`${progress}% of the way from the usual range to your target; ${money(difference)} to go`}
+                aria-valuetext={`${progress}% of the way from the current price to your target; ${money(difference)} to go`}
               >
                 <div className="target-bar-fill" style={{ "--target-progress": progress / 100 } as CSSProperties} />
               </div>

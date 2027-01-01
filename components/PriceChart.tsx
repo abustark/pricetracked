@@ -21,6 +21,7 @@ type Props = {
 };
 
 export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: Props) {
+  const wrapRef = useRef<HTMLDivElement>(null);
   const svgRef = useRef<SVGSVGElement>(null);
   const crosshairRef = useRef<SVGLineElement>(null);
   const ringRef = useRef<SVGCircleElement>(null);
@@ -33,25 +34,53 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
   const pendingXRef = useRef<number | null>(null);
   const activeIndexRef = useRef<number | null>(null);
   const [announcement, setAnnouncement] = useState("");
+  const [chartWidth, setChartWidth] = useState(720);
   const instructionsId = useId();
   const clipId = useId();
 
-  const width = 720;
-  const height = 320;
-  const padLeft = 66;
-  const padRight = 20;
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const update = () => {
+      const next = Math.round(el.clientWidth);
+      if (next > 0) setChartWidth(Math.max(300, Math.min(1000, next)));
+    };
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  const compact = chartWidth < 520;
+  const width = chartWidth;
+  const height = compact ? 260 : 320;
+  const padLeft = compact ? 48 : 66;
+  const padRight = compact ? 12 : 20;
   const padTop = 30;
-  const padBottom = 40;
+  const padBottom = compact ? 34 : 40;
 
   const chartSamples = useMemo(() => downsampleChartSamples(samples, 220), [samples]);
 
+  const observedMax = useMemo(() => {
+    let maxValue = 0;
+    for (const sample of chartSamples) if (sample.price > maxValue) maxValue = sample.price;
+    for (const reference of [targetPrice, usualPrice]) {
+      if (reference && reference > maxValue) maxValue = reference;
+    }
+    return maxValue;
+  }, [chartSamples, targetPrice, usualPrice]);
+
+  // Keep a very high MRP from flattening the observed price line: only scale
+  // the axis to the MRP when it sits reasonably close to observed prices.
+  const showMrpLine = Boolean(mrp && mrp > 0 && mrp <= observedMax * 1.35 && observedMax > 0);
+
   const prices = useMemo(() => {
     const list = chartSamples.map((sample) => sample.price);
-    for (const reference of [mrp, targetPrice, usualPrice]) {
+    for (const reference of [showMrpLine ? mrp : undefined, targetPrice, usualPrice]) {
       if (reference && reference > 0) list.push(reference);
     }
     return list.length > 0 ? list : [0];
-  }, [chartSamples, mrp, targetPrice, usualPrice]);
+  }, [chartSamples, showMrpLine, mrp, targetPrice, usualPrice]);
 
   const rawMin = Math.min(...prices);
   const rawMax = Math.max(...prices);
@@ -113,13 +142,13 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
 
   const lines = useMemo(() => {
     const result: { key: string; y: number; color: string; dash: string; label: string }[] = [];
-    if (mrp && mrp > 0) {
+    if (showMrpLine && mrp && mrp > 0) {
       result.push({
         key: "mrp",
         y: yFor(mrp),
         color: "var(--warm-strong)",
         dash: "5 5",
-        label: `MRP (ref) ${formatMoney(mrp, currency)}`
+        label: `MRP ${formatMoney(mrp, currency)}`
       });
     }
     if (targetPrice && targetPrice > 0) {
@@ -142,7 +171,27 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
     }
     return result;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mrp, targetPrice, usualPrice, min, max, currency]);
+  }, [showMrpLine, mrp, targetPrice, usualPrice, min, max, currency, height, padTop, padBottom]);
+
+  const labelYs = useMemo(() => {
+    const sorted = lines
+      .map((line) => ({
+        key: line.key,
+        y: Math.max(padTop + 11, Math.min(height - padBottom - 6, line.y - 5))
+      }))
+      .sort((a, b) => a.y - b.y);
+    for (let index = 1; index < sorted.length; index += 1) {
+      if (sorted[index].y - sorted[index - 1].y < 14) {
+        sorted[index].y = sorted[index - 1].y + 14;
+      }
+    }
+    const bottom = height - padBottom - 2;
+    const overflow = sorted.length > 0 ? sorted[sorted.length - 1].y - bottom : 0;
+    if (overflow > 0) for (const item of sorted) item.y -= overflow;
+    const map: Record<string, number> = {};
+    for (const item of sorted) map[item.key] = item.y;
+    return map;
+  }, [lines, height, padTop, padBottom]);
 
   const showPoint = (index: number) => {
     const point = points[index];
@@ -280,7 +329,7 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
       </p>
       <span className="sr-only" aria-live="polite" aria-atomic="true">{announcement}</span>
 
-      <div className="chart-svg-container">
+      <div className="chart-svg-container" ref={wrapRef} style={{ minHeight: compact ? 180 : 240 }}>
         <svg
           ref={svgRef}
           className="chart"
@@ -316,7 +365,7 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
                   stroke="var(--line)"
                   strokeDasharray="3 6"
                 />
-                <text x={6} y={y + 4} fontSize="11" fill="var(--muted)" className="chart-tick">
+                <text x={compact ? 4 : 6} y={y + 4} fontSize={compact ? 12 : 11} fill="var(--muted)" className="chart-tick">
                   {formatMoney(value, currency)}
                 </text>
               </g>
@@ -336,9 +385,9 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
               />
               <text
                 x={width - padRight}
-                y={Math.max(padTop + 10, line.y - 5)}
+                y={labelYs[line.key] ?? Math.max(padTop + 10, line.y - 5)}
                 textAnchor="end"
-                fontSize="10.5"
+                fontSize={compact ? 12 : 10.5}
                 fill={line.color}
                 fontWeight="600"
               >
@@ -429,7 +478,7 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
               <text x={padLeft} y={height - 10} fontSize="10.5" fill="var(--muted)">
                 {formatDate(chartSamples[0].capturedAt)}
               </text>
-              {chartSamples.length > 2 ? (
+              {chartSamples.length > 2 && !compact ? (
                 <text x={width / 2} y={height - 10} textAnchor="middle" fontSize="10.5" fill="var(--muted)">
                   {formatDate(chartSamples[Math.floor(chartSamples.length / 2)].capturedAt)}
                 </text>
@@ -453,7 +502,7 @@ export function PriceChart({ samples, currency, mrp, targetPrice, usualPrice }: 
           </span>
           {mrp ? (
             <span className="legend-item legend-mrp">
-              <span className="legend-line dashed" aria-hidden="true" /> MRP (ref)
+              <span className="legend-line dashed" aria-hidden="true" /> MRP
             </span>
           ) : null}
           {targetPrice ? (

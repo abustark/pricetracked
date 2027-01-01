@@ -8,11 +8,28 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.8`** (head is `2.3.7` — see below)
+> - **`main` → `2.3.9`** (head is `2.3.8` — see below)
 
 ---
 
 ## Commit History
+
+### 2.3.8 - consolidate UI/UX audit fixes and refine price-history presentation
+
+- **Date**: 2027-01-01
+- **Summary**: applied consolidated desktop/mobile UI/UX audit fixes across shell, overlays, primary/secondary pages, chart presentation and styles, while keeping daily-cron and observed-only guardrails.
+- **Changes**:
+  - `components/QuickAddSheet.tsx` + `components/AppHeader.tsx`: single shared quick-add dialog/trigger mounted once; `openQuickAdd()` event helper, single paste/`?add=1` listener, autofocus reset; header uses one responsive Add trigger (icon-only on mobile).
+  - `components/NavLinks.tsx`, `components/BackButton.tsx`, `components/MobileTabBar.tsx`: Home active on product pages; same-origin referrer check for Back; tabbar active states, dynamic columns, outside-click/Escape dismissal for More menu.
+  - `app/watchlist/page.tsx`, `components/WatchlistTable.tsx`: removed duplicate quick-add mount; onboarding/guest empty states; row-menu outside-click/Escape; mobile card grid areas; plain `MRP ₹X` pill with inflated-MRP flag; stale status dot.
+  - `components/AlertsPanel.tsx`, `components/TargetPriceAlert.tsx`: unread badge refresh after mutations; deduped header copy; alert skeleton layout; deduped target presets and fixed progress aria text.
+  - `components/CompareLinks.tsx`, `components/ProductHistoryTabs.tsx`, `components/SharePanel.tsx`: fixed main-card comparison/lowest logic, removed duplicate reference copy, show-all history control, relative-until-ready share URL.
+  - `components/PriceChart.tsx`, `components/ProductChart.tsx`: responsive ResizeObserver viewBox, readable mobile ticks/labels, MRP excluded from axis when far above observed range, staggered reference labels, unique panel IDs, fewer disclaimer labels.
+  - `app/(home)/page.tsx`, `app/how-it-works/page.tsx`, `app/products/[id]/page.tsx`, `app/share/[token]/page.tsx`, `app/terms/page.tsx`, `app/share/[token]/opengraph-image.tsx`, `components/BuyAdviceCard.tsx`: fixed home title duplication/Cast to Add trigger, TOC width fix, breadcrumb/sign-in CTA, cleaner truthful MRP-as-context copy.
+  - `app/error.tsx`, `app/offline/page.tsx`, `app/settings/page.tsx`, `components/SettingsPanel.tsx`, `components/PushSettings.tsx`, `components/GoogleSignInPill.tsx`: consistent error/offline chrome, guest Account sign-in CTA, removed duplicate install icon, mobile-accessible sign-in label.
+  - `app/globals.css`: `.how-layout` column order, compact 900–1120px header rules, mobile Add icon-only, product-page bottom clearance selector (`main.shell.product-page`), mobile card areas, toast/dialog mobile offsets, tab-more z-index, settings scroll margins, chart container styling, focus/tap targets and ≤380 overflow fixes.
+  - `package.json` + `public/sw.js`: version synced to `2.3.8`.
+- **Verification**: pending CI after push.
 
 ### 2.3.7 - align commit log layout with strict schema and sync version metadata
 

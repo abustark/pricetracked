@@ -4,8 +4,8 @@ import { useRouter } from "next/navigation";
 import { Icon } from "@/components/Icons";
 
 /**
- * Origin-aware back control: goes back when there is an in-app history entry,
- * otherwise falls back to the provided route (e.g. Watchlist).
+ * Origin-aware back control: goes back when the previous entry belongs to this
+ * site, otherwise falls back to the provided route (e.g. Watchlist).
  */
 export function BackButton({
   fallbackHref = "/watchlist",
@@ -21,7 +21,14 @@ export function BackButton({
       className="back-button"
       type="button"
       onClick={() => {
-        if (window.history.length > 1) router.back();
+        const referrer = document.referrer;
+        let sameOrigin = false;
+        try {
+          sameOrigin = Boolean(referrer) && new URL(referrer).origin === window.location.origin;
+        } catch {
+          sameOrigin = false;
+        }
+        if (sameOrigin && window.history.length > 1) router.back();
         else router.push(fallbackHref);
       }}
     >

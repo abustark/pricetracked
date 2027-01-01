@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type KeyboardEvent } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "next-auth";
 import { signOutAction } from "@/app/actions/account";
@@ -55,7 +55,8 @@ export function SettingsPanel({
   initialEmailAlertsEnabled = true,
   initialEmail,
   dropPercent = 20,
-  emailDeliveryConfigured = true
+  emailDeliveryConfigured = true,
+  signInAction
 }: {
   session: Session | null;
   signedIn: boolean;
@@ -63,6 +64,7 @@ export function SettingsPanel({
   initialEmail?: string;
   dropPercent?: number;
   emailDeliveryConfigured?: boolean;
+  signInAction?: ReactNode;
 }) {
   const router = useRouter();
   const [theme, setTheme] = useState<ThemePreference>("system");
@@ -219,10 +221,11 @@ export function SettingsPanel({
         ) : (
           <div className="account-detail">
             <p>
-              You are browsing as a guest. Sign in with Google from the header to keep your watchlist
-              and alerts tied to your account across devices and browsers. Guest watchlists stay in
-              this browser and never send email.
+              You are browsing as a guest. Sign in with Google to keep your watchlist and alerts tied
+              to your account across devices and browsers. Guest watchlists stay in this browser and
+              never send email.
             </p>
+            {signInAction ? <div className="empty-actions">{signInAction}</div> : null}
           </div>
         )}
       </section>

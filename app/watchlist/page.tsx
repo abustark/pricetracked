@@ -8,7 +8,7 @@ import type { ProductWithInsight } from "@/lib/watchlist";
 import { AppHeader } from "@/components/AppHeader";
 import { ClaimWatchlist } from "@/components/ClaimWatchlist";
 import { Icon } from "@/components/Icons";
-import { QuickAddSheet } from "@/components/QuickAddSheet";
+import { QuickAddTrigger } from "@/components/QuickAddSheet";
 import { SiteFooter } from "@/components/SiteFooter";
 import { WatchlistTable } from "@/components/WatchlistTable";
 import type { WatchlistProduct } from "@/components/WatchlistTable";
@@ -95,10 +95,10 @@ export default async function WatchlistPage({ searchParams }: Props) {
                   <p className="workspace-sub">
                     {summary.tracking === 0
                       ? "Track a product to start building its observed price trail."
-                      : `${summary.tracking} tracked · ${summary.realDrops} real ${summary.realDrops === 1 ? "drop" : "drops"} · ${summary.reached} at target`}
+                      : "Observed prices, real drops and targets across everything you track."}
                   </p>
                 </div>
-                <QuickAddSheet signedIn={signedIn} label="Add a product" />
+                <QuickAddTrigger label="Add a product" />
               </div>
 
               <div className="kpi-strip">
@@ -153,6 +153,9 @@ export default async function WatchlistPage({ searchParams }: Props) {
                         <span className="onboarding-num">3</span>
                         <div><strong>Set a target price</strong>We recheck daily and alert on real crossings.</div>
                       </div>
+                      <div className="onboarding-actions">
+                        <QuickAddTrigger label="Add a product" />
+                      </div>
                     </div>
                   ) : null}
                   <WatchlistTable
@@ -176,11 +179,9 @@ export default async function WatchlistPage({ searchParams }: Props) {
               a day and show whether the price is really low against its own history.
             </p>
             <div className="empty-actions">
-              <Link className="button button-primary" href="/">
-                Paste a product link
-              </Link>
-              <Link className="button button-secondary" href="/?add=1">
-                Add a product
+              <QuickAddTrigger label="Add a product" />
+              <Link className="button button-secondary" href="/how-it-works">
+                How it works
               </Link>
             </div>
             <p className="support-line">

@@ -2,10 +2,10 @@ import Link from "next/link";
 import { countUnreadAlerts } from "@/lib/alerts";
 import { getViewer } from "@/lib/viewer";
 import { AuthButton } from "@/components/AuthButton";
-import { Icon, LogoMark } from "@/components/Icons";
+import { LogoMark } from "@/components/Icons";
 import { MobileTabBar } from "@/components/MobileTabBar";
 import { NavLinks } from "@/components/NavLinks";
-import { QuickAddSheet } from "@/components/QuickAddSheet";
+import { QuickAddDialog, QuickAddTrigger } from "@/components/QuickAddSheet";
 import { ThemeToggle } from "@/components/ThemeToggle";
 
 /** Shared app shell header: sticky glass island + mobile tab bar. */
@@ -26,24 +26,16 @@ export async function AppHeader() {
           </Link>
           <NavLinks unreadCount={unreadCount} />
           <div className="top-actions">
-            <QuickAddSheet
-              signedIn={viewer.signedIn}
+            <QuickAddTrigger
               label="Quick add"
-              showIcon
               className="button button-primary quick-add-button"
-            />
-            <QuickAddSheet
-              signedIn={viewer.signedIn}
-              label="Add a product"
-              showIcon
-              variant="icon"
-              className="icon-button quick-add-icon"
             />
             <AuthButton session={viewer.session} />
             <ThemeToggle />
           </div>
         </div>
       </header>
+      <QuickAddDialog signedIn={viewer.signedIn} />
       <MobileTabBar unreadCount={unreadCount} />
     </>
   );

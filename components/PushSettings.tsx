@@ -164,7 +164,6 @@ export function PushSettings({
       </div>
 
       <div className="install-card">
-        <span className="settings-icon"><Icon name="install" size={17} /></span>
         <div className="install-copy">
           <strong>Install PriceTracked</strong>
           <p>Add it to your home screen or desktop for quick access. It still works in the browser without installing.</p>

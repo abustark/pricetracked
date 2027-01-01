@@ -277,7 +277,6 @@ strong, b { font-weight: 700; }
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
-  border-radius: var(--r-xs);
 }
 
 [hidden] { display: none !important; }
@@ -641,6 +640,7 @@ input[aria-invalid="true"], .filter-input[aria-invalid="true"] {
 .status-dot { background: var(--success); }
 .status-dot.error-dot { background: var(--danger); }
 .status-dot.paused-dot { background: var(--muted); }
+.status-dot.stale-dot { background: var(--warm); }
 
 /* ---------- Toast ---------- */
 .toast-region {
@@ -743,7 +743,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   padding: 0 20px 20px;
   flex-wrap: wrap;
 }
-.quick-add-dialog { width: min(600px, calc(100vw - 24px)); }
+dialog.glass-dialog.quick-add-dialog { width: min(600px, calc(100vw - 24px)); }
 
 /* ---------- Segmented control ---------- */
 .segmented {
@@ -754,8 +754,10 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   border-radius: var(--r-full);
   background: var(--surface-muted);
   border: 1px solid var(--line);
-  gap: 2px;
+  --seg-gap: 2px;
+  gap: var(--seg-gap);
   isolation: isolate;
+  max-width: 100%;
 }
 .segmented-indicator {
   position: absolute;
@@ -763,12 +765,12 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   top: 4px;
   bottom: 4px;
   left: 4px;
-  width: calc((100% - 8px) / var(--seg-count, 3));
+  width: calc((100% - 8px - (var(--seg-count, 3) - 1) * var(--seg-gap)) / var(--seg-count, 3));
   border-radius: var(--r-full);
   background: var(--surface-raised);
   border: 1px solid var(--line);
   box-shadow: var(--shadow-1);
-  transform: translateX(calc(var(--seg-index, 0) * 100%));
+  transform: translateX(calc(var(--seg-index, 0) * (100% + var(--seg-gap))));
   transition: transform var(--dur-3) var(--ease-spring);
 }
 .segmented-btn {
@@ -812,7 +814,9 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   border-radius: var(--r-md);
   background: var(--surface);
   border: 1px solid var(--line);
+  min-width: 0;
 }
+.skeleton-card.alert-skeleton { grid-template-columns: minmax(0, 1fr) auto; }
 .skeleton-thumb { width: 68px; height: 68px; border-radius: var(--r-sm); }
 .skeleton-lines { display: flex; flex-direction: column; gap: 8px; }
 .skeleton-line { height: 12px; width: 60%; }
@@ -1073,6 +1077,28 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 
 /* Mobile tab bar */
 .mobile-tabbar { display: none; }
+
+/* Compact header between tablet and desktop widths */
+@media (max-width: 1120px) {
+  .header-island { gap: 8px; padding: 7px 8px 7px 12px; }
+  .nav-pills { padding: 2px; }
+  .nav-pill { padding: 5px 9px; font-size: 12.5px; gap: 4px; }
+  .theme-text { display: none; }
+  .theme-switch { width: 36px; height: 36px; padding: 0; justify-content: center; }
+  .user-chip { max-width: 140px; }
+  .quick-add-button { padding: 6px 10px; gap: 5px; }
+}
+@media (max-width: 900px) {
+  .brand > span { display: none; }
+  .nav-pills { padding: 1px; }
+  .nav-pill { padding: 5px 8px; font-size: 12px; }
+  .nav-badge { min-width: 16px; height: 16px; font-size: 10px; }
+  .quick-add-button { width: 36px; height: 36px; min-height: 36px; padding: 0; justify-content: center; }
+  .quick-add-button > span { display: none; }
+  .user-chip { max-width: none; padding: 4px; gap: 3px; }
+  .user-chip .user-name { display: none; }
+  .theme-switch { width: 36px; height: 36px; padding: 0; justify-content: center; }
+}
 
 /* Footer */
 .site-footer {
@@ -1569,17 +1595,20 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 
 /* Legal & info pages */
 .legal-page {
-  max-width: 760px;
+  width: 100%;
+  max-width: 820px;
+  margin-inline: auto;
   display: flex;
   flex-direction: column;
   gap: 14px;
   padding: 10px 0;
 }
-.legal-page h1 { font-size: clamp(32px, 4.6vw, 52px); }
+.legal-page h1 { font-size: clamp(30px, 4vw, 46px); }
 .legal-page h2 { font-size: 22px; margin-top: 14px; }
 .legal-page p, .legal-page li { color: var(--muted); font-size: 14.5px; line-height: 1.7; }
-.legal-page p, .legal-page p strong { color: var(--text); }
-.legal-page p strong { font-weight: 650; }
+.legal-page p strong, .legal-page li strong { color: var(--ink); }
+.legal-page p strong, .legal-page li strong { font-weight: 650; }
+.legal-page .legal-lead { color: var(--text); }
 .legal-page ul { padding-left: 20px; display: flex; flex-direction: column; gap: 7px; list-style: disc; }
 .legal-page a:not(.button):not(.text-link):not(.back-button) {
   color: var(--accent-strong);
@@ -1670,6 +1699,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   background: var(--surface);
   border: 1px dashed var(--line-strong);
 }
+.onboarding-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; padding-top: 2px; }
 .onboarding-step { display: flex; align-items: flex-start; gap: 9px; font-size: 13px; color: var(--muted); }
 .onboarding-step strong { display: block; color: var(--ink); font-size: 13.5px; }
 .onboarding-num {
@@ -1811,6 +1841,11 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   box-shadow: var(--shadow-2);
   transform: translateY(-1px);
 }
+.product-card:has(.row-menu[open]),
+.product-card:focus-within {
+  z-index: var(--z-popover);
+  transform: none;
+}
 @keyframes pt-card-in {
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
@@ -1870,6 +1905,8 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 .product-card-price > span { font-size: 11px; color: var(--muted); }
 .product-card-price strong { font-size: 17px; font-weight: 750; color: var(--ink); white-space: nowrap; }
 .product-card-price .sparkline { color: var(--accent); opacity: 0.85; }
+.breadcrumb-link { color: var(--muted); font-size: 13px; font-weight: 600; }
+.breadcrumb-link:hover { color: var(--accent-strong); }
 .target-card-badge { padding: 2px 8px; font-size: 11px; font-weight: 700; }
 .target-card-badge.reached { background: var(--success-soft); color: var(--success-strong); }
 .target-card-badge.pending { background: var(--accent-soft); color: var(--accent-strong); }
@@ -2557,7 +2594,8 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 }
 .target-input-wrap:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
 .target-currency-prefix { font-size: 14px; font-weight: 700; color: var(--muted); }
-.target-input { border: 0; background: transparent; padding-inline: 0; min-height: 40px; }
+.target-input-wrap { min-width: 0; overflow: hidden; }
+.target-input { border: 0; background: transparent; padding-inline: 0; min-height: 40px; width: 100%; min-width: 0; flex: 1; }
 .target-input:focus-visible { outline: none; }
 .target-input:hover { border: 0; }
 .target-save-btn { min-height: 42px; }
@@ -2622,8 +2660,20 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 .chart-active-price { color: var(--ink); font-weight: 750; }
 .chart-active-date { color: var(--muted); }
 .chart-active-idle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
-.chart-svg-container { width: 100%; overflow: hidden; border-radius: var(--r-md); }
-.chart { width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; border-radius: var(--r-sm); }
+.chart-range-tabs { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; }
+.chart-panel { padding: clamp(14px, 2vw, 22px); }
+.chart-svg-container {
+  width: 100%;
+  overflow: hidden;
+  border-radius: var(--r-md);
+  border: 1px solid var(--line);
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent-wash) 55%, transparent), transparent 55%),
+    var(--surface-raised);
+  padding: 4px 4px 0;
+}
+.chart { width: 100%; height: auto; touch-action: pan-y; cursor: crosshair; border-radius: var(--r-sm); display: block; }
+.chart text { font-family: var(--font-sans); }
 .chart:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 3px; }
 .chart-tick { font-variant-numeric: tabular-nums; }
 .chart-line { stroke-dasharray: 1; stroke-dashoffset: 1; animation: pt-draw var(--dur-chart) var(--ease-out) forwards; }
@@ -2670,7 +2720,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 /* Stats */
 .stats-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
   gap: 10px;
 }
 .stat {
@@ -2692,6 +2742,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 
 /* History tabs & lists */
 .history-panel { display: flex; flex-direction: column; gap: 12px; }
+.history-more { align-self: flex-start; margin-top: 2px; }
 .samples { display: flex; flex-direction: column; gap: 2px; list-style: none; }
 .sample-row {
   display: flex;
@@ -2780,6 +2831,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   transition: background var(--dur-1), color var(--dur-1);
 }
 .settings-subnav a:hover { color: var(--ink); background: var(--surface-muted); }
+.settings-panel[id], .settings-grid > [id] { scroll-margin-top: 130px; }
 .settings-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -3283,10 +3335,11 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 /* ---------- How it works extras ---------- */
 .how-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 210px;
+  grid-template-columns: 210px minmax(0, 1fr);
   gap: clamp(20px, 4vw, 48px);
   align-items: start;
 }
+.how-section, .faq-item { scroll-margin-top: 96px; }
 .how-content { display: flex; flex-direction: column; gap: 22px; min-width: 0; }
 .toc {
   position: sticky;
@@ -3453,8 +3506,14 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
 
   .shell { width: calc(100% - 24px); padding-block: 14px 28px; }
   main.shell { padding-top: 8px; padding-bottom: calc(92px + env(safe-area-inset-bottom)); }
-  main.shell:has(.product-page) { padding-bottom: calc(150px + env(safe-area-inset-bottom)); }
+  main.shell.product-page { padding-bottom: calc(168px + env(safe-area-inset-bottom)); }
   .home-shell { padding-bottom: calc(96px + env(safe-area-inset-bottom)); }
+  .toast-region { bottom: calc(88px + env(safe-area-inset-bottom)); }
+  dialog.glass-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - 32px); border-radius: var(--r-lg); }
+  dialog.glass-dialog.quick-add-dialog { width: calc(100vw - 20px); }
+  .dialog-head { padding: 16px 16px 0; }
+  .dialog-body { padding: 12px 16px 16px; }
+  .dialog-actions { padding: 0 16px 16px; }
 
   .site-header { padding: max(8px, env(safe-area-inset-top)) 0 0; }
   .header-island, .header-island.shell {
@@ -3467,8 +3526,8 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   .logo-mark { width: 29px; height: 29px; border-radius: 9px; }
   .main-nav { display: none; }
   .top-actions { margin-left: auto; gap: 5px; }
-  .quick-add-button { display: none; }
-  .quick-add-icon { display: inline-flex; width: 38px; height: 38px; }
+  .quick-add-button { width: 38px; height: 38px; min-height: 38px; padding: 0; justify-content: center; }
+  .quick-add-button > span { display: none; }
   .theme-switch, .theme-switch.icon-button { width: 38px; height: 38px; padding: 0; }
   .theme-text { display: none; }
   .auth-pill { padding: 5px 10px 5px 7px; font-size: 12.5px; }
@@ -3556,6 +3615,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
     position: absolute;
     bottom: calc(100% + 16px);
     right: 0;
+    z-index: 2;
     min-width: 178px;
     padding: 6px;
     border-radius: var(--r-md);
@@ -3566,6 +3626,7 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
     flex-direction: column;
     gap: 2px;
   }
+  .mobile-tabbar:has(.tab-more[open]) { z-index: 45; }
   .tab-more-menu a {
     padding: 9px 10px;
     border-radius: var(--r-xs);
@@ -3616,12 +3677,30 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   .watchlist-panel, .compare-panel, .share-panel, .target-alert-card, .settings-panel { padding: 14px; border-radius: var(--r-md); }
   .toolbar-row { gap: 6px; }
   .filter-select { flex: 1 1 calc(50% - 3px); min-width: 0; }
-  .product-card { grid-template-columns: 56px minmax(0, 1fr) auto; gap: 10px; padding: 10px; }
-  .watchlist-thumb { width: 56px; height: 56px; }
+  .product-card {
+    grid-template-columns: 56px minmax(0, 1fr) auto;
+    grid-template-areas:
+      "thumb main main"
+      "thumb price actions";
+    gap: 8px 10px;
+    padding: 10px;
+    align-items: start;
+  }
+  .watchlist-thumb { grid-area: thumb; width: 56px; height: 56px; }
+  .product-card-main { grid-area: main; }
+  .product-card-price {
+    grid-area: price;
+    align-items: flex-start;
+    text-align: left;
+    padding-left: 0;
+    align-self: end;
+  }
   .product-card-price strong { font-size: 15.5px; }
   .product-card-price .sparkline { display: none; }
+  .product-card-price .next-check { display: none; }
   .desktop-only-actions { display: none; }
-  .watchlist-actions { display: flex; }
+  .watchlist-actions { grid-area: actions; display: flex; align-self: end; justify-self: end; }
+  .row-menu-popover { top: auto; bottom: calc(100% + 6px); }
   .onboarding-card { grid-template-columns: minmax(0, 1fr); }
   .alerts-strip { align-items: flex-start; }
 
@@ -3699,7 +3778,9 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   .switch-row { padding: 10px 11px; }
 
   /* Share / how / legal */
-  .share-topbar { padding-top: 4px; }
+  .share-topbar { padding-top: 4px; gap: 8px; }
+  .share-topbar .button { min-height: 38px; padding: 6px 12px; font-size: 12.5px; }
+  .share-page { gap: 14px; }
   .how-layout { display: block; }
   .legal-page h1 { font-size: clamp(30px, 8vw, 42px); }
   .legal-page h2 { font-size: 20px; }
@@ -3710,8 +3791,11 @@ dialog.glass-dialog[open] { animation: pt-dialog-in var(--dur-4) var(--ease-out)
   .auth-pill span:not(.google-mark):not(.spinner) { display: none; }
   .auth-pill { padding: 5px 7px; }
   .kpi-strip { gap: 6px; }
+  .kpi-value { font-size: 19px; }
   .product-card { grid-template-columns: 48px minmax(0, 1fr) auto; gap: 8px; }
   .watchlist-thumb { width: 48px; height: 48px; }
+  .target-field { min-width: 0; }
+  .target-input-row .button { flex: 1 1 auto; }
 }
 
 /* ---------- Motion preferences ---------- */

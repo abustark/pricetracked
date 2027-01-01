@@ -5,11 +5,12 @@ import { AppHeader } from "@/components/AppHeader";
 import { Icon } from "@/components/Icons";
 import { SiteFooter } from "@/components/SiteFooter";
 import { TrackForm } from "@/components/TrackForm";
+import { QuickAddTrigger } from "@/components/QuickAddSheet";
 
 export const dynamic = "force-dynamic";
 
 export const metadata: Metadata = {
-  title: "PriceTracked - buy at the right time",
+  title: { absolute: "PriceTracked — buy at the right time" },
   description:
     "Paste a product link to see its genuine observed price trail, set a target, and get alerted when the price you want shows up."
 };
@@ -54,7 +55,7 @@ export default async function Home() {
             </p>
             <div className="hero-chips">
               <span className="hero-chip"><Icon name="check" size={14} /> Genuine observations only</span>
-              <span className="hero-chip"><Icon name="tag" size={14} /> MRP shown as reference only</span>
+              <span className="hero-chip"><Icon name="tag" size={14} /> Drops vs observed history</span>
               <span className="hero-chip"><Icon name="clock" size={14} /> Rechecked daily</span>
             </div>
             {signedIn ? (
@@ -91,8 +92,8 @@ export default async function Home() {
               <h2 id="observed-history-title">A price trail built only from what we observe.</h2>
               <p>
                 Every point comes from a successful direct or proxy scan of the product page. No
-                invented history, no synthetic points, and no pretending a retailer MRP is a real
-                drop.
+                synthetic history — and drops are measured against observed prices, with the
+                retailer MRP kept as simple context.
               </p>
               <div>
                 <Link className="text-link" href="/how-it-works#price-math">
@@ -136,8 +137,8 @@ export default async function Home() {
             </article>
             <article className="trust-card">
               <span className="trust-icon"><Icon name="tag" size={18} /></span>
-              <h3>MRP is reference only</h3>
-              <p>Retailer MRP is shown for context, never counted as a drop. Real dips are measured against your observed history.</p>
+              <h3>MRP is context, not a drop</h3>
+              <p>The store&apos;s listed MRP sits beside the price for context. Real dips are measured against your observed history.</p>
             </article>
             <article className="trust-card">
               <span className="trust-icon"><Icon name="bell" size={18} /></span>
@@ -186,9 +187,7 @@ export default async function Home() {
               <p>Paste a link above, or read the honest details of how tracking and alerts work.</p>
             </div>
             <div className="cta-actions">
-              <Link className="button button-primary" href="/#main-content">
-                Track a product <Icon name="arrow" size={15} />
-              </Link>
+              <QuickAddTrigger label="Track a product" />
               {signedIn ? (
                 <Link className="button button-secondary" href="/watchlist">
                   Open watchlist

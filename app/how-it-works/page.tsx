@@ -158,11 +158,11 @@ export default function HowItWorksPage() {
                 </article>
                 <article className="trust-card">
                   <div className="trust-icon"><Icon name="info" size={18} /></div>
-                  <h3>MRP is reference only</h3>
+                  <h3>MRP is context, not a drop</h3>
                   <p>
-                    A retailer-stated MRP may be shown as context, never as a discount claim. If an
-                    MRP looks inflated against observed prices, it is flagged and ignored by the
-                    advice and alert math.
+                    The store&apos;s listed MRP sits beside the current price for context. Real
+                    drops are measured only against observed prices, and an inflated MRP is flagged
+                    and ignored by the advice and alert math.
                   </p>
                 </article>
               </div>
@@ -209,8 +209,8 @@ export default function HowItWorksPage() {
                   <h3>Compare links</h3>
                   <p>
                     Add the same product&apos;s link from another store manually. Each link is
-                    scanned by the same genuine scanner and shows its own price and delta — no
-                    automatic matching and no MRP discount claims.
+                    scanned by the same scanner and shows its own price and delta, with no automatic
+                    matching and no MRP-based discounts.
                   </p>
                 </article>
                 <article className="trust-card">
@@ -268,7 +268,7 @@ export default function HowItWorksPage() {
                   <summary>Why not show the MRP discount?</summary>
                   <div className="faq-body">
                     Retailer MRP can be inflated, so a struck-out price is not proof of a real
-                    discount. We show MRP as reference only and measure real drops against the
+                    discount. We show MRP as context beside the price and measure drops against the
                     product&apos;s own observed price history. See{" "}
                     <a href="#price-math">Price math</a>.
                   </div>

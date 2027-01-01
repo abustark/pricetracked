@@ -162,6 +162,7 @@ export function AlertsPanel({
       setUnreadCount((count) => Math.max(0, count + (nextRead ? -1 : 1)));
       setError("");
       focusNextAlert(alert.id);
+      router.refresh();
     } catch {
       setError("Could not update the alert. Check your connection and try again.");
     } finally {
@@ -191,6 +192,7 @@ export function AlertsPanel({
         setAlerts((current) => current.map((alert) => ({ ...alert, read: true })));
       }
       setUnreadCount(0);
+      router.refresh();
     } catch {
       setError("Could not mark alerts as read. Check your connection and try again.");
     } finally {
@@ -214,6 +216,7 @@ export function AlertsPanel({
         if (!response.ok && response.status !== 404) {
           throw new Error("dismiss failed");
         }
+        router.refresh();
       } catch {
         setAlerts((current) =>
           [...current, alert].sort(
@@ -271,10 +274,12 @@ export function AlertsPanel({
           <span className="alerts-icon-wrap"><Icon name="bell" size={16} /></span>
           <div>
             <HeadingTag id={headingId}>Price alerts</HeadingTag>
-            <p>
-              Target and automatic low-price alerts from genuine scans. Email reminders go to your
-              account email — manage them in <Link href="/settings#notifications">Settings</Link>.
-            </p>
+            {headingLevel === 2 ? (
+              <p>
+                New alerts arrive as scans check your products. Manage email and push in{" "}
+                <Link href="/settings#notifications">Settings</Link>.
+              </p>
+            ) : null}
           </div>
         </div>
         <div className="alerts-head-actions">
@@ -308,7 +313,7 @@ export function AlertsPanel({
       {loading ? (
         <div className="skeleton-list" aria-hidden="true">
           {Array.from({ length: 3 }).map((_, index) => (
-            <div className="skeleton-card" key={index}>
+            <div className="skeleton-card alert-skeleton" key={index}>
               <div className="skeleton-lines">
                 <Skeleton className="skeleton-line skeleton-line-lg" />
                 <Skeleton className="skeleton-line skeleton-line-sm" />

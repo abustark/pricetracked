@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Icon } from "@/components/Icons";
 import { useToast } from "@/components/Toast";
 import { formatMoney } from "@/lib/format";
@@ -55,13 +55,6 @@ export function CompareLinks({
   const [fieldError, setFieldError] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorId = "compare-url-error";
-
-  const lowestPrice = useMemo(() => {
-    const candidates = [mainPrice, ...links.map((link) => link.price)].filter(
-      (value): value is number => typeof value === "number" && value > 0
-    );
-    return candidates.length > 0 ? Math.min(...candidates) : undefined;
-  }, [links, mainPrice]);
 
   function deltaLabel(price: number | undefined, linkCurrency?: string, against = mainPrice, againstCurrency = currency) {
     if (price == null || against == null || price <= 0 || against <= 0) return null;
@@ -184,7 +177,18 @@ export function CompareLinks({
     }
   }
 
-  const mainDelta = lowestPrice != null && mainPrice != null ? deltaLabel(mainPrice) : null;
+  const linkPrices = links
+    .map((link) => link.price)
+    .filter((value): value is number => typeof value === "number" && value > 0);
+  const lowestLinkPrice = linkPrices.length > 0 ? Math.min(...linkPrices) : undefined;
+  const mainIsLowest =
+    mainPrice != null &&
+    mainPrice > 0 &&
+    (lowestLinkPrice == null || mainPrice <= lowestLinkPrice);
+  const cheapestLink =
+    lowestLinkPrice != null && mainPrice != null && lowestLinkPrice < mainPrice
+      ? links.find((link) => link.price === lowestLinkPrice)
+      : undefined;
 
   return (
     <section className="compare-panel" aria-labelledby="compare-heading">
@@ -192,8 +196,8 @@ export function CompareLinks({
         <div>
           <h2 id="compare-heading">Compare stores</h2>
           <p className="email-rule">
-            Add the same product&apos;s link from another store manually. Each link is scanned with
-            the same genuine scanner — no automatic matching, no MRP discount claims.
+            Paste the same product&apos;s link from another store. Each link is scanned with the same
+            scanner and checked on the same schedule.
           </p>
         </div>
         {links.length > 0 ? (
@@ -210,7 +214,7 @@ export function CompareLinks({
       </div>
 
       <div className="compare-grid">
-        <article className={`compare-card${lowestPrice != null && mainPrice != null && mainPrice <= lowestPrice ? " lowest" : ""}`}>
+        <article className={`compare-card${mainIsLowest ? " lowest" : ""}`}>
           <div className="compare-head">
             <span className="store-chip">
               <span className={`store-dot ${mainStore}`} aria-hidden="true" />
@@ -220,11 +224,13 @@ export function CompareLinks({
           </div>
           <h3 className="compare-title">{mainTitle}</h3>
           <div className="compare-price">{mainPrice != null ? formatMoney(mainPrice, currency) : "Not scanned yet"}</div>
-          {mainDelta ? (
-            <span className={`compare-delta${mainDelta.cheaper ? " cheaper" : ""}`}>{mainDelta.text}</span>
+          {cheapestLink && mainPrice != null && lowestLinkPrice != null ? (
+            <span className="compare-delta">
+              {formatMoney(mainPrice - lowestLinkPrice, currency)} more than {cheapestLink.storeLabel}
+            </span>
           ) : (
             <div className="compare-meta">
-              {lowestPrice != null && mainPrice != null && mainPrice <= lowestPrice ? "Lowest current price" : "Tracked product"}
+              {mainIsLowest && mainPrice != null ? "Lowest current price" : "Tracked product"}
             </div>
           )}
           <a className="text-link" href={mainUrl} target="_blank" rel="noreferrer">
@@ -234,7 +240,7 @@ export function CompareLinks({
 
         {links.map((link) => {
           const delta = deltaLabel(link.price, link.currency);
-          const isLowest = lowestPrice != null && link.price != null && link.price <= lowestPrice;
+          const isLowest = link.price != null && lowestLinkPrice != null && link.price === lowestLinkPrice;
           return (
             <article
               key={link.id}
@@ -274,7 +280,7 @@ export function CompareLinks({
                 {isLowest ? " · Lowest current price" : ""}
               </div>
               {link.mrp && link.price && link.mrp > link.price ? (
-                <div className="compare-meta">Retailer MRP {formatMoney(link.mrp, link.currency)} (reference only)</div>
+                <div className="compare-meta">MRP {formatMoney(link.mrp, link.currency)}</div>
               ) : null}
               <a className="text-link" href={link.url} target="_blank" rel="noreferrer">
                 Open store page <span className="sr-only">(opens in new tab)</span> <Icon name="external" size={12} />

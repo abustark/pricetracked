@@ -10,6 +10,7 @@ import { Icon } from "@/components/Icons";
 import { ProductImage } from "@/components/ProductImage";
 import { Sparkline } from "@/components/Sparkline";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { openQuickAdd } from "@/components/QuickAddSheet";
 import { WatchlistSkeletonRows } from "@/components/Skeleton";
 import { useToast } from "@/components/Toast";
 
@@ -142,6 +143,32 @@ export function WatchlistTable({
     setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 60000);
     return () => clearInterval(timer);
+  }, []);
+
+  // Details-based row menus close on outside click, Escape, or opening another.
+  useEffect(() => {
+    const closeAll = (except?: HTMLDetailsElement | null) => {
+      document.querySelectorAll<HTMLDetailsElement>(".row-menu[open]").forEach((menu) => {
+        if (menu !== except) menu.removeAttribute("open");
+      });
+    };
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Element | null;
+      closeAll(target?.closest<HTMLDetailsElement>(".row-menu") ?? null);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      const open = document.querySelector<HTMLDetailsElement>(".row-menu[open]");
+      if (!open) return;
+      open.removeAttribute("open");
+      open.querySelector<HTMLElement>("summary")?.focus();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
   }, []);
 
   // Keep input in sync when navigation clears filters.
@@ -336,25 +363,8 @@ export function WatchlistTable({
   }
 
   if (summary.tracking === 0 && !hasFilters) {
-    return (
-      <div className="empty-state">
-        <div className="empty-icon"><Icon name="spark" size={21} /></div>
-        <strong>Start your watchlist.</strong>
-        <p>
-          Paste a product link to save its first genuine observation. From there we recheck once a
-          day and show whether the price is really low against its own history.
-        </p>
-        <div className="empty-actions">
-          <button
-            type="button"
-            className="button button-primary"
-            onClick={() => window.dispatchEvent(new CustomEvent("pricetracked:open-add"))}
-          >
-            <Icon name="plus" size={16} /> Add a product
-          </button>
-        </div>
-      </div>
-    );
+    // The page shows the onboarding card (signed in) or guest empty state (guest).
+    return null;
   }
 
   return (
@@ -511,7 +521,7 @@ export function WatchlistTable({
                             : product.status === "paused"
                             ? "status-dot paused-dot"
                             : product.status === "stale"
-                            ? "status-dot"
+                            ? "status-dot stale-dot"
                             : "status-dot"
                         }
                         aria-hidden="true"
@@ -537,12 +547,12 @@ export function WatchlistTable({
                         className={`deal-pill neutral${product.mrpSuspicious ? " flagged" : ""}`}
                         title={
                           product.mrpSuspicious
-                            ? "Retailer-stated MRP looks inflated against our observed prices — reference only, not a real drop"
-                            : "Retailer-stated MRP — reference only, not a real-drop claim"
+                            ? "Retailer-listed MRP is far above the observed price — shown for context, not counted as a drop"
+                            : "Retailer-listed MRP shown for context; real drops use observed prices"
                         }
                       >
-                        MRP {formatMoney(product.mrp, product.currency)} · reference only
-                        {product.mrpSuspicious ? " · flagged" : ""}
+                        MRP {formatMoney(product.mrp, product.currency)}
+                        {product.mrpSuspicious ? " · above observed range" : ""}
                       </span>
                     ) : null}
                   </div>

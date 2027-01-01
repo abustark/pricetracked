@@ -31,13 +31,17 @@ export function ProductHistoryTabs({
   events: PriceEventRow[];
 }) {
   const [tab, setTab] = useState<"scans" | "changes">("scans");
+  const [showAllScans, setShowAllScans] = useState(false);
+  const [showAllEvents, setShowAllEvents] = useState(false);
+  const visibleSamples = showAllScans ? samples : samples.slice(0, 12);
+  const visibleEvents = showAllEvents ? events : events.slice(0, 12);
 
   return (
     <section className="panel history-panel" aria-labelledby="history-heading">
       <div className="panel-heading-row">
         <div>
           <h2 id="history-heading">History</h2>
-          <p className="email-rule">Every entry is a genuine scan observation.</p>
+          <p className="email-rule">Scan observations and price changes.</p>
         </div>
         <SegmentedControl
           options={[
@@ -53,7 +57,7 @@ export function ProductHistoryTabs({
       {tab === "scans" ? (
         samples.length > 0 ? (
           <ul className="samples">
-            {samples.slice(0, 12).map((sample) => (
+            {visibleSamples.map((sample) => (
               <li className="sample-row" key={sample.id}>
                 <div>
                   <span>{formatDate(sample.capturedAt)}</span>
@@ -71,7 +75,7 @@ export function ProductHistoryTabs({
         )
       ) : events.length > 0 ? (
         <ul className="timeline-list">
-          {events.slice(0, 12).map((event) => (
+          {visibleEvents.map((event) => (
             <li className="timeline-row" key={event.id}>
               <span className={`timeline-badge ${event.kind}`}>
                 {event.kind === "drop" ? "Drop" : "Rise"}
@@ -91,9 +95,20 @@ export function ProductHistoryTabs({
         </ul>
       ) : (
         <p className="muted">
-          Price changes between consecutive genuine scans will appear here.
+          Price changes between consecutive scans will appear here.
         </p>
       )}
+
+      {tab === "scans" && samples.length > 12 && !showAllScans ? (
+        <button type="button" className="button button-ghost history-more" onClick={() => setShowAllScans(true)}>
+          Show all {samples.length} scans
+        </button>
+      ) : null}
+      {tab === "changes" && events.length > 12 && !showAllEvents ? (
+        <button type="button" className="button button-ghost history-more" onClick={() => setShowAllEvents(true)}>
+          Show all {events.length} changes
+        </button>
+      ) : null}
     </section>
   );
 }

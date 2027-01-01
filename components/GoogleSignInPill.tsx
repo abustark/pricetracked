@@ -162,6 +162,7 @@ export function GoogleSignInPill({ clientId }: { clientId: string }) {
         onClick={beginSignIn}
         disabled={phase !== "idle"}
         aria-busy={phase !== "idle"}
+        aria-label={phase === "idle" ? "Sign in with Google" : undefined}
       >
         {phase === "idle" ? (
           <>

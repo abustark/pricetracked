@@ -5,37 +5,63 @@ import { Icon } from "@/components/Icons";
 import { TrackForm } from "@/components/TrackForm";
 import { extractProductUrl } from "@/lib/store-shared";
 
-type Props = {
-  signedIn?: boolean;
+type TriggerProps = {
   label?: string;
   showIcon?: boolean;
   className?: string;
-  variant?: "button" | "icon" | "tab";
+  variant?: "button" | "icon";
 };
 
-/**
- * Shared quick-add trigger + native <dialog> sheet. Listens for the header/tab
- * bar open event and global product-URL pastes outside inputs.
- */
-export function QuickAddSheet({
-  signedIn = false,
+/** Open the singleton quick-add dialog from anywhere on the page. */
+export function openQuickAdd(url = "") {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent("pricetracked:open-add", { detail: { url } }));
+}
+
+/** Button that opens the shared quick-add dialog. Mount the dialog only once. */
+export function QuickAddTrigger({
   label = "Add product",
   showIcon = true,
   className = "button button-primary quick-add-button",
   variant = "button"
-}: Props) {
+}: TriggerProps) {
+  return (
+    <button
+      type="button"
+      className={className}
+      onClick={() => openQuickAdd("")}
+      aria-haspopup="dialog"
+      aria-label={label}
+      title={variant === "icon" ? label : undefined}
+    >
+      {showIcon ? <Icon name="plus" size={variant === "icon" ? 18 : 16} /> : null}
+      {variant === "icon" ? null : <span>{label}</span>}
+    </button>
+  );
+}
+
+/**
+ * One shared quick-add dialog for the whole app. Mounted once in AppHeader;
+ * listens for the open event, ?add=1 links and global product-URL pastes.
+ */
+export function QuickAddDialog({ signedIn = false }: { signedIn?: boolean }) {
   const [open, setOpen] = useState(false);
   const [initialUrl, setInitialUrl] = useState("");
+  const [sessionKey, setSessionKey] = useState(0);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const titleId = useId();
 
   const openSheet = useCallback((url = "") => {
     setInitialUrl(url);
+    setSessionKey((key) => key + 1);
     setOpen(true);
   }, []);
 
   useEffect(() => {
-    const onOpenEvent = () => openSheet("");
+    const onOpenEvent = (event: Event) => {
+      const detail = (event as CustomEvent<{ url?: string }>).detail;
+      openSheet(detail?.url ?? "");
+    };
     window.addEventListener("pricetracked:open-add", onOpenEvent);
     return () => window.removeEventListener("pricetracked:open-add", onOpenEvent);
   }, [openSheet]);
@@ -78,6 +104,9 @@ export function QuickAddSheet({
     if (open && !dialog.open) {
       if (typeof dialog.showModal === "function") dialog.showModal();
       else dialog.setAttribute("open", "");
+      requestAnimationFrame(() => {
+        dialog.querySelector<HTMLInputElement>(".search-input")?.focus();
+      });
     } else if (!open && dialog.open) {
       if (typeof dialog.close === "function") dialog.close();
       else dialog.removeAttribute("open");
@@ -85,53 +114,41 @@ export function QuickAddSheet({
   }, [open]);
 
   return (
-    <>
-      {variant === "icon" ? (
+    <dialog
+      ref={dialogRef}
+      className="glass-dialog quick-add-dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault();
+        setOpen(false);
+      }}
+      onClose={() => setOpen(false)}
+      onPointerDown={(event) => {
+        if (event.target === dialogRef.current) setOpen(false);
+      }}
+    >
+      <div className="dialog-head">
+        <div>
+          <p className="eyebrow">Add a product</p>
+          <h2 id={titleId}>Paste a product link</h2>
+        </div>
         <button
           type="button"
-          className={className}
-          onClick={() => openSheet("")}
-          aria-haspopup="dialog"
-          aria-label={label}
-          title={label}
+          className="icon-button"
+          onClick={() => setOpen(false)}
+          aria-label="Close quick add"
         >
-          {showIcon ? <Icon name="plus" size={18} /> : null}
+          <Icon name="close" size={18} />
         </button>
-      ) : (
-        <button
-          type="button"
-          className={className}
-          onClick={() => openSheet("")}
-          aria-haspopup="dialog"
-        >
-          {showIcon ? <Icon name="plus" size={16} /> : null}
-          <span>{label}</span>
-        </button>
-      )}
-
-      <dialog
-        ref={dialogRef}
-        className="glass-dialog quick-add-dialog"
-        aria-labelledby={titleId}
-        onCancel={(event) => {
-          event.preventDefault();
-          setOpen(false);
-        }}
-        onClose={() => setOpen(false)}
-      >
-        <div className="dialog-head">
-          <div>
-            <p className="eyebrow">Add a product</p>
-            <h2 id={titleId}>Paste a product link</h2>
-          </div>
-          <button type="button" className="icon-button" onClick={() => setOpen(false)} aria-label="Close quick add">
-            <Icon name="close" size={18} />
-          </button>
-        </div>
-        <div className="dialog-body">
-          <TrackForm signedIn={signedIn} initialUrl={initialUrl} onSubmitted={() => setOpen(false)} />
-        </div>
-      </dialog>
-    </>
+      </div>
+      <div className="dialog-body">
+        <TrackForm
+          key={sessionKey}
+          signedIn={signedIn}
+          initialUrl={initialUrl}
+          onSubmitted={() => setOpen(false)}
+        />
+      </div>
+    </dialog>
   );
 }
