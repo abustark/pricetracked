@@ -42,7 +42,7 @@ export function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
   }, [pathname]);
 
   return (
-    <nav className="mobile-tabbar" aria-label="Mobile navigation">
+    <nav className={`mobile-tabbar${isHome ? "" : " has-add"}`} aria-label="Mobile navigation">
       <Link
         href="/"
         className={`tab-item${isHome ? " is-active" : ""}`}
@@ -60,8 +60,11 @@ export function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
         <span>Watchlist</span>
       </Link>
       {!isHome ? (
-        <button type="button" className="tab-add" onClick={() => openQuickAdd("")} aria-label="Add a product">
-          <Icon name="plus" size={22} strokeWidth={2.2} />
+        <button type="button" className="tab-item tab-add" onClick={() => openQuickAdd("")} aria-label="Add a product">
+          <span className="tab-add-icon" aria-hidden="true">
+            <Icon name="plus" size={19} strokeWidth={2.4} />
+          </span>
+          <span>Add</span>
         </button>
       ) : null}
       <Link

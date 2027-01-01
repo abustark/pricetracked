@@ -4,13 +4,12 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 
-const MESSAGE_SOURCE = "pricetracked-google-auth";
+const PKCE_STORAGE_PREFIX = "pricetracked-google-pkce:";
 
 /**
- * Landing page for Google's popup window. Grabs ?code&state from the URL
- * and hands them to the opener tab via postMessage, then closes itself.
- * If there is no opener (popup was blocked → full-page fallback), it
- * completes the exchange itself and redirects home.
+ * Same-tab fallback landing page for the Google OAuth code flow. Completes
+ * the exchange itself (including the PKCE verifier stored before the
+ * redirect) and sends the user back to the current PriceTracked site.
  */
 function CallbackHandler() {
   const params = useSearchParams();
@@ -25,20 +24,21 @@ function CallbackHandler() {
       return;
     }
 
-    if (window.opener && !window.opener.closed) {
-      window.opener.postMessage(
-        { source: MESSAGE_SOURCE, code, state, error: null },
-        window.location.origin
-      );
-      setTimeout(() => window.close(), 200);
-      return;
+    let codeVerifier: string | undefined;
+    if (state) {
+      const key = `${PKCE_STORAGE_PREFIX}${state}`;
+      try {
+        codeVerifier = window.sessionStorage.getItem(key) ?? undefined;
+        window.sessionStorage.removeItem(key);
+      } catch {
+        // Ignore storage restrictions.
+      }
     }
 
-    // No opener: popup blocked, this is a top-level redirect. Exchange here.
     fetch("/api/auth/google", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, state }),
+      body: JSON.stringify({ code, state, ...(codeVerifier ? { codeVerifier } : {}) }),
       credentials: "include"
     })
       .then((res) => {
@@ -70,8 +70,8 @@ function CallbackHandler() {
     <main className="shell" id="main-content">
       <section className="notfound">
         <p className="notfound-code">Google sign-in</p>
-        <h1>Completing sign-in…</h1>
-        <p>Hang tight — this window will close on its own.</p>
+        <h1>Completing sign-in.</h1>
+        <p>Hang tight - taking you back to PriceTracked.</p>
       </section>
     </main>
   );
@@ -84,7 +84,7 @@ export default function GoogleAuthCallbackPage() {
         <main className="shell" id="main-content">
           <section className="notfound">
             <p className="notfound-code">Google sign-in</p>
-            <h1>Completing sign-in…</h1>
+            <h1>Completing sign-in.</h1>
           </section>
         </main>
       }

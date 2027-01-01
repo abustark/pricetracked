@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { OAuth2Client } from "google-auth-library";
+import { OAuth2Client, type TokenPayload } from "google-auth-library";
 import { encode } from "next-auth/jwt";
 import { verifyAuthState } from "@/lib/auth-state";
 import { isGuestId } from "@/lib/guest";
@@ -10,13 +10,18 @@ import {
 } from "@/lib/viewer";
 
 /**
- * Fast popup sign-in endpoint.
+ * Google sign-in session endpoint.
  *
- * Receives the authorization code returned to /auth/google/callback by
- * Google's popup window, exchanges it server-to-server for tokens, verifies
- * the ID token once, then mints a NextAuth-compatible JWT session cookie —
- * the exact same cookie the old OAuth redirect flow issued, so `auth()`,
- * `getViewer()` and existing sessions/watchlists keep working unchanged.
+ * Accepts either:
+ * - a FedCM / Google Identity Services ID token credential (verified directly
+ *   against Google's keys, bound to the single-use server sign-in state used
+ *   as the OIDC nonce), or
+ * - an authorization code returned to /auth/google/callback by the same-tab
+ *   fallback, exchanged server-to-server.
+ *
+ * In both cases it mints the exact NextAuth-compatible JWT session cookie the
+ * standard OAuth flow issued, so `auth()`, `getViewer()` and existing
+ * sessions/watchlists keep working unchanged.
  */
 
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // matches Auth.js default
@@ -54,13 +59,22 @@ function resolveSessionCookie(): { name: string; secure: boolean } {
 
 export async function POST(req: NextRequest) {
   try {
-    const body = (await req.json()) as { code?: string; state?: string; codeVerifier?: string };
+    const body = (await req.json()) as {
+      code?: string;
+      state?: string;
+      codeVerifier?: string;
+      credential?: string;
+      idToken?: string;
+    };
+    const credential = body?.credential || body?.idToken;
     const code = body?.code;
-    if (!code) return NextResponse.json({ error: "missing code" }, { status: 400 });
+    if (!code && !credential) {
+      return NextResponse.json({ error: "missing code or credential" }, { status: 400 });
+    }
 
-    // The authorization code is only accepted when it is bound to a
-    // server-issued, unexpired, single-use sign-in state — this is what makes
-    // the exchange a continuation of the initiating browser transaction.
+    // Every sign-in exchange must be bound to a server-issued, unexpired,
+    // single-use sign-in state - this is what makes it a continuation of the
+    // initiating browser transaction.
     if (!body?.state || !verifyAuthState(body.state).valid) {
       return NextResponse.json({ error: "invalid or expired sign-in state" }, { status: 400 });
     }
@@ -71,24 +85,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "sign-in is not configured" }, { status: 503 });
     }
 
-    // redirect_uri must byte-match the one sent in the authorization request
-    // (the client built it from window.location.origin on this same origin).
-    const redirectUri = `${new URL(req.url).origin}${POPUP_REDIRECT_PATH}`;
+    let payload: TokenPayload | undefined;
 
-    // Server-to-server code exchange (client_secret stays on the server).
-    // PKCE verifier is forwarded when the client used the S256 challenge.
-    const client = new OAuth2Client(clientId, clientSecret, redirectUri);
-    const { tokens } = await client.getToken({
-      code,
-      ...(body.codeVerifier ? { codeVerifier: body.codeVerifier } : {})
-    });
-    if (!tokens.id_token) {
-      return NextResponse.json({ error: "no id_token in exchange" }, { status: 401 });
+    if (credential) {
+      // Native FedCM / Google Identity Services credential: verify signature,
+      // issuer, expiry, audience and the nonce we bound to the sign-in state.
+      const client = new OAuth2Client(clientId);
+      const ticket = await client.verifyIdToken({ idToken: credential, audience: clientId });
+      payload = ticket.getPayload();
+      if (payload?.nonce && payload.nonce !== body.state) {
+        return NextResponse.json({ error: "invalid token nonce" }, { status: 401 });
+      }
+    } else {
+      // redirect_uri must byte-match the one sent in the authorization request
+      // (the client built it from window.location.origin on this same origin).
+      const redirectUri = `${new URL(req.url).origin}${POPUP_REDIRECT_PATH}`;
+
+      // Server-to-server code exchange (client_secret stays on the server).
+      // PKCE verifier is forwarded when the client used the S256 challenge.
+      const client = new OAuth2Client(clientId, clientSecret, redirectUri);
+      const { tokens } = await client.getToken({
+        code: code as string,
+        ...(body.codeVerifier ? { codeVerifier: body.codeVerifier } : {})
+      });
+      if (!tokens.id_token) {
+        return NextResponse.json({ error: "no id_token in exchange" }, { status: 401 });
+      }
+
+      // One verification: signature, issuer, expiry, audience.
+      const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: clientId });
+      payload = ticket.getPayload();
     }
 
-    // One verification: signature, issuer, expiry, audience.
-    const ticket = await client.verifyIdToken({ idToken: tokens.id_token, audience: clientId });
-    const payload = ticket.getPayload();
     if (!payload?.sub || !payload.email) {
       return NextResponse.json({ error: "invalid token" }, { status: 401 });
     }

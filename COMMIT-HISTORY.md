@@ -8,11 +8,23 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.10`** (head is `2.3.9` - see below)
+> - **`main` → `2.4.0`** (head is `2.3.10` - see below)
 
 ---
 
 ## Commit History
+
+### 2.3.10 - same-site sign-out, native FedCM Google sign-in and in-bar mobile Add
+
+- **Date**: 2027-01-01
+- **Summary**: fixed Google sign-out redirecting to the retired `price-trail` deployment, replaced the popup Google sign-in with the browser-native FedCM/One Tap prompt flow, and integrated the mobile Add action back into the tab bar as a styled tab slot.
+- **Changes**:
+  - `app/actions/account.ts` + `components/AuthButton.tsx`: server sign-out now clears the session with `signOut({ redirect: false })` and does an explicit same-origin `redirect("/")` so stale `AUTH_URL`/`NEXTAUTH_URL` env values can never bounce users off-site; account-menu and settings sign-out buttons clear Google auto-select first via `GoogleSignOutButton`.
+  - `components/GoogleSignInPill.tsx` + `app/api/auth/google/route.ts` + `app/auth/google/callback/page.tsx` + `types/google-identity.d.ts`: native `navigator.credentials.get` FedCM active-mode sign-in (mobile bottom sheet, desktop built-in browser prompt) using a single-use server state/nonce, with Google Identity Services One Tap fallback and same-tab OAuth only as a last resort; `/api/auth/google` verifies FedCM ID-token credentials directly and mints the same NextAuth JWT session cookie and guest-claim signal. Removed the popup `window.open`/postMessage path.
+  - `components/MobileTabBar.tsx` + `app/globals.css`: Add is now a regular 6th grid slot on non-home pages with an accent circular plus icon and label, replacing the floating absolute button; updated mobile tabbar sizing, forced-colors styling and removed the floating-only hide rules.
+  - `package.json` + `public/sw.js`: version synced to `2.3.10`.
+- **Verification**: GitHub Actions CI runs on push; checked after pushing to `origin/main`.
+
 
 ### 2.3.9 - fix mobile header logo, centered Add tabbar and graph overflow
 

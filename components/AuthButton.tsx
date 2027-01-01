@@ -1,7 +1,9 @@
 import type { Session } from "next-auth";
+import { redirect } from "next/navigation";
 import { auth, signOut } from "@/auth";
 import { AccountMenu } from "@/components/AccountMenu";
 import { GoogleSignInPill } from "@/components/GoogleSignInPill";
+import { GoogleSignOutButton } from "@/components/GoogleSignOutButton";
 import { Icon } from "@/components/Icons";
 
 export async function AuthButton({ session }: { session?: Session | null } = {}) {
@@ -18,10 +20,9 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
   }
 
   if (!currentSession?.user) {
-    // Fast popup flow: our styled pill opens Google's account chooser in a
-    // small window; the callback page passes the code back via postMessage —
-    // the main page never navigates. (The rendered GIS iframe button was
-    // reverted: it wrecked the mobile header.)
+    // Browser-native Google prompt: mobile shows the account sheet from the
+    // bottom, desktop uses the built-in browser flow - no popup window/tab in
+    // the primary path, with same-tab OAuth only as a last resort.
     return <GoogleSignInPill clientId={process.env.GOOGLE_CLIENT_ID ?? ""} />;
   }
 
@@ -48,13 +49,16 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
         <form
           action={async () => {
             "use server";
-            await signOut({ redirectTo: "/" });
+            // Never let Auth.js derive the redirect from AUTH_URL/NEXTAUTH_URL:
+            // clear the session, then redirect to this site's same-origin home.
+            await signOut({ redirect: false });
+            redirect("/");
           }}
         >
-          <button className="account-action" type="submit">
+          <GoogleSignOutButton className="account-action">
             <Icon name="logout" size={15} />
             <span>Sign out</span>
-          </button>
+          </GoogleSignOutButton>
         </form>
       </div>
     </AccountMenu>

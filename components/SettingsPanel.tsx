@@ -4,6 +4,7 @@ import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import type { Session } from "next-auth";
 import { signOutAction } from "@/app/actions/account";
+import { GoogleSignOutButton } from "@/components/GoogleSignOutButton";
 import { Icon } from "@/components/Icons";
 import {
   applyGlassPreference,
@@ -213,9 +214,9 @@ export function SettingsPanel({
               </div>
             </div>
             <form action={signOutAction}>
-              <button type="submit" className="button button-secondary">
+              <GoogleSignOutButton className="button button-secondary">
                 <Icon name="logout" size={15} /> Sign out
-              </button>
+              </GoogleSignOutButton>
             </form>
           </div>
         ) : (
