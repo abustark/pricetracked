@@ -8,11 +8,22 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.4.0`** (head is `2.3.10` - see below)
+> - **`main` → `2.4.1`** (head is `2.4.0` - see below)
 
 ---
 
 ## Commit History
+
+### 2.4.0 - fix FedCM Google credential parsing so mobile sign-in completes
+
+- **Date**: 2027-01-01
+- **Summary**: fixed mobile Google sign-in showing the native account prompt but never signing in because Google returns the FedCM credential as a JSON envelope containing `id_token` rather than a bare JWT, causing server verification to reject it.
+- **Changes**:
+  - `components/GoogleSignInPill.tsx`: normalize FedCM/One Tap credentials, extracting `id_token`/`credential`/`token` from a JSON envelope before posting to `/api/auth/google`.
+  - `app/api/auth/google/route.ts`: added server-side credential normalization for both raw JWTs and Google's JSON envelope before `verifyIdToken`, preserving signature/audience/nonce checks and NextAuth session cookie minting.
+  - `package.json` + `public/sw.js`: version synced to `2.4.0`.
+- **Verification**: GitHub Actions CI runs on push; checked after pushing to `origin/main`.
+
 
 ### 2.3.10 - same-site sign-out, native FedCM Google sign-in and in-bar mobile Add
 

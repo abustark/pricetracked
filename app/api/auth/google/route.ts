@@ -27,6 +27,30 @@ import {
 const SESSION_MAX_AGE = 30 * 24 * 60 * 60; // matches Auth.js default
 const POPUP_REDIRECT_PATH = "/auth/google/callback";
 
+/**
+ * Google's FedCM / Identity Services credential can arrive either as a raw
+ * ID-token JWT or as the provider's JSON envelope
+ * `{"iss":"https://accounts.google.com","id_token":"...","authuser":"0"}`.
+ * Normalize both shapes to the actual JWT before verification.
+ */
+function normalizeIdToken(raw: string): string {
+  const trimmed = raw.trim();
+  if (!trimmed.startsWith("{")) return trimmed;
+  try {
+    const parsed = JSON.parse(trimmed) as {
+      id_token?: unknown;
+      credential?: unknown;
+      token?: unknown;
+    };
+    for (const candidate of [parsed.id_token, parsed.credential, parsed.token]) {
+      if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+    }
+  } catch {
+    // Not JSON - fall through and let verification reject it.
+  }
+  return trimmed;
+}
+
 function resolveAuthSecret(): string {
   const secret =
     process.env.AUTH_SECRET ||
@@ -66,7 +90,8 @@ export async function POST(req: NextRequest) {
       credential?: string;
       idToken?: string;
     };
-    const credential = body?.credential || body?.idToken;
+    const rawCredential = body?.credential || body?.idToken;
+    const credential = rawCredential ? normalizeIdToken(rawCredential) : rawCredential;
     const code = body?.code;
     if (!code && !credential) {
       return NextResponse.json({ error: "missing code or credential" }, { status: 400 });

@@ -42,6 +42,31 @@ const GIS_SCRIPT_SRC = "https://accounts.google.com/gsi/client";
 const PKCE_STORAGE_PREFIX = "pricetracked-google-pkce:";
 let gisScriptPromise: Promise<void> | null = null;
 
+/**
+ * Google's FedCM / Identity Services credential can be either a raw ID-token
+ * JWT or a JSON envelope (`{ iss, id_token, authuser, prompt }`). Extract the
+ * actual JWT so the server verifies a clean token.
+ */
+function normalizeGoogleCredential(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("{")) {
+    try {
+      const parsed = JSON.parse(trimmed) as {
+        id_token?: unknown;
+        credential?: unknown;
+        token?: unknown;
+      };
+      for (const candidate of [parsed.id_token, parsed.credential, parsed.token]) {
+        if (typeof candidate === "string" && candidate.trim()) return candidate.trim();
+      }
+    } catch {
+      // Not JSON - fall through to the trimmed string.
+    }
+  }
+  return trimmed;
+}
+
 function loadGisScript(): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   if (window.google?.accounts?.id) return Promise.resolve();
@@ -237,8 +262,13 @@ export function GoogleSignInPill({ clientId }: { clientId: string }) {
   }, []);
 
   const finishWithCredential = useCallback(
-    async (token: string, state: string) => {
+    async (rawToken: string, state: string) => {
       if (!activeRef.current) return;
+      const token = normalizeGoogleCredential(rawToken);
+      if (!token) {
+        reset("Google sign-in couldn't be completed. Please try again.");
+        return;
+      }
       setPhase("saving");
       setStatus("Signing you in.");
       try {
