@@ -29,7 +29,7 @@ This document tracks every commit following the `2.0.x` versioning schema:
   - `app/error.tsx`, `app/offline/page.tsx`, `app/settings/page.tsx`, `components/SettingsPanel.tsx`, `components/PushSettings.tsx`, `components/GoogleSignInPill.tsx`: consistent error/offline chrome, guest Account sign-in CTA, removed duplicate install icon, mobile-accessible sign-in label.
   - `app/globals.css`: `.how-layout` column order, compact 900–1120px header rules, mobile Add icon-only, product-page bottom clearance selector (`main.shell.product-page`), mobile card areas, toast/dialog mobile offsets, tab-more z-index, settings scroll margins, chart container styling, focus/tap targets and ≤380 overflow fixes.
   - `package.json` + `public/sw.js`: version synced to `2.3.8`.
-- **Verification**: pending CI after push.
+- **Verification**: GitHub Actions CI run `53164405745` green (lint, typecheck, unit tests, build, browser smoke tests).
 
 ### 2.3.7 - align commit log layout with strict schema and sync version metadata
 
