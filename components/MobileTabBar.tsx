@@ -42,10 +42,7 @@ export function MobileTabBar({ unreadCount = 0 }: { unreadCount?: number }) {
   }, [pathname]);
 
   return (
-    <nav
-      className={`mobile-tabbar${isHome ? "" : " tabbar-with-add"}`}
-      aria-label="Mobile navigation"
-    >
+    <nav className="mobile-tabbar" aria-label="Mobile navigation">
       <Link
         href="/"
         className={`tab-item${isHome ? " is-active" : ""}`}

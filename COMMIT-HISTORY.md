@@ -8,11 +8,21 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.3.9`** (head is `2.3.8` — see below)
+> - **`main` → `2.3.10`** (head is `2.3.9` - see below)
 
 ---
 
 ## Commit History
+
+### 2.3.9 - fix mobile header logo, centered Add tabbar and graph overflow
+
+- **Date**: 2027-01-01
+- **Summary**: fixed mobile/desktop regressions reported after `2.3.8`: header logo now renders on mobile, the non-home Add action is centered without shifting Alerts or the other tabs, the home observed-history illustration no longer overflows the viewport, and header-only quick-add sizing no longer shrinks shared CTA buttons.
+- **Changes**:
+  - `app/globals.css`: fixed the mobile header selector to `.brand > span:not(.logo-mark)` so the logo mark stays visible; reset `figure` margins and constrained `.history-illustration` so the observed-history graph stays inside its card and screen width; scoped compact/mobile `.quick-add-button` icon-only rules to `.site-header` so shared CTA triggers keep their labels; kept the mobile tabbar at 5 columns and positioned `.tab-add` as a centered floating button above the bar, hidden on non-home header to avoid duplication and hidden while the product mobile action bar is visible; added mobile bottom clearance for the floating Add and toast.
+  - `components/MobileTabBar.tsx`: removed the extra tabbar-with-add layout class so Add no longer occupies a sixth grid column that shifted Alerts.
+  - `package.json` + `public/sw.js`: version synced to `2.3.9`.
+- **Verification**: GitHub Actions CI runs on push; checked after pushing to `origin/main`.
 
 ### 2.3.8 - consolidate UI/UX audit fixes and refine price-history presentation
 
