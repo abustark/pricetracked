@@ -12,8 +12,13 @@ export async function AuthButton({ session }: { session?: Session | null } = {})
 
   if (!googleReady) {
     return (
-      <div className="auth-pill disabled" title="Google sign-in isn't available right now" role="status">
-        <span className="auth-dot" />
+      <div
+        className="auth-pill disabled"
+        title="Google sign-in isn't available right now"
+        role="status"
+        aria-label="Google sign-in isn't available right now"
+      >
+        <span className="auth-dot" aria-hidden="true" />
         <span>Sign-in unavailable</span>
       </div>
     );

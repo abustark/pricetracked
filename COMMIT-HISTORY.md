@@ -8,11 +8,21 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.4.2`** (head is `2.4.1` - see below)
+> - **`main` → `2.4.3`** (head is `2.4.2` - see below)
 
 ---
 
 ## Commit History
+
+### 2.4.2 - polish accessibility, typography and motion audit fixes
+
+- **Date**: 2027-01-02
+- **Summary**: polished UI audit findings across desktop and mobile without changing the visual direction: raised sub-12px labels, enlarged touch targets, removed thick side-tab borders and gradient text, replaced bounce easing, and harmonised busy-state copy with ellipses.
+- **Changes**:
+  - `app/globals.css`: raised sub-12px labels and captions to 12px (keeping compact tab badges at 11px), removed gradient clipped hero text in favour of solid accent, replaced thick side borders on toasts and advice cards with tinted full borders, removed the bounce easing token and its uses, shortened dialog entrance motion, and improved mobile tap targets for header/footer brands, footer links, More menu links and settings subnav; kept 6-slot tab labels unclipped at 320px and adjusted theme footer columns; added empty-label handling for the unavailable sign-in pill.
+  - `components/AuthButton.tsx`, `components/GoogleSignInPill.tsx`, `components/TrackForm.tsx`: added accessible labels for collapsed/unavailable sign-in states and converted busy labels to ellipses.
+  - `package.json` + `public/sw.js`: version synced to `2.4.2`.
+- **Verification**: local Playwright checks on Chrome across desktop (1440px) and mobile (320/360/390px) plus dark theme confirmed zero horizontal overflow, no clipped tab labels, 44px footer targets, focus rings and quote/quick-add dialog behaviour; `impeccable detect app components` returned no findings; GitHub Actions CI checked after push.
 
 ### 2.4.1 - fix button and layout alignment across desktop and mobile
 

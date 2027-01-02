@@ -358,7 +358,13 @@ export function GoogleSignInPill({ clientId }: { clientId: string }) {
         onClick={beginSignIn}
         disabled={phase !== "idle"}
         aria-busy={phase !== "idle"}
-        aria-label={phase === "idle" ? "Sign in with Google" : undefined}
+        aria-label={
+          phase === "idle"
+            ? "Sign in with Google"
+            : phase === "waiting"
+              ? "Waiting for Google sign-in"
+              : "Signing in with Google"
+        }
         title={phase === "idle" ? undefined : status}
       >
         {phase === "idle" ? (
@@ -369,7 +375,7 @@ export function GoogleSignInPill({ clientId }: { clientId: string }) {
         ) : (
           <>
             <span className="spinner" aria-hidden="true" />
-            <span>{phase === "waiting" ? "Waiting for Google." : "Signing in."}</span>
+            <span>{phase === "waiting" ? "Waiting for Google…" : "Signing in…"}</span>
           </>
         )}
       </button>

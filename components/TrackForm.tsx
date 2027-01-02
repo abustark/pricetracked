@@ -178,7 +178,7 @@ export function TrackForm({
         </div>
         <button className="button button-primary search-button" disabled={busy} type="submit">
           {busy ? <span className="spinner" aria-hidden="true" /> : <Icon name="arrow" size={17} />}
-          <span>{status === "navigating" ? "Opening" : status === "loading" ? "Scanning" : "Track price"}</span>
+          <span>{status === "navigating" ? "Opening…" : status === "loading" ? "Scanning…" : "Track price"}</span>
         </button>
       </form>
 
