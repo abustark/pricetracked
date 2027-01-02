@@ -8,11 +8,21 @@ This document tracks every commit following the `2.0.x` versioning schema:
 - Every bump logs an entry under `## Commit History` (newest first) with date, summary and bulleted changes, updates the `📌 Next version` line (`.10` → minor+1.0), and syncs the repo's existing version surfaces (`package.json`, `public/sw.js`, `COMMIT-HISTORY.md`, and `PROJECT-INFO.md` when the owner asks to update it).
 
 > ### 📌 Next version — **keep this line current, every commit**
-> - **`main` → `2.4.1`** (head is `2.4.0` - see below)
+> - **`main` → `2.4.2`** (head is `2.4.1` - see below)
 
 ---
 
 ## Commit History
+
+### 2.4.1 - fix button and layout alignment across desktop and mobile
+
+- **Date**: 2027-01-02
+- **Summary**: aligned buttons, gutters, cards, footer columns and navigation controls across desktop and mobile after browser inspection, including the mobile Add tab, header actions, settings panels and how-it-works header.
+- **Changes**:
+  - `app/globals.css`: unified mobile shell gutters at 12px for header, tabbar, footer and dialogs; normalized header control heights (38px desktop, 36px compact, 40px mobile) and fixed the ≤380px auth pill keeping its status dot visible; aligned the mobile Add tab with the tab grid (matching icon/label alignment, 64px tabbar, uniform label sizing); aligned the how-it-works header to the content column on desktop and centered both at ≤1024px; fixed mobile footer to three aligned columns with the PriceTracked wordmark kept visible; inset the settings subnav edge and stretched paired settings cards to equal heights; matched dialog and toast gutters to the shell.
+  - `components/MobileTabBar.tsx`: sized the Add plus icon to fit the 28px accent circle without misaligning neighboring tab icons.
+  - `package.json` + `public/sw.js`: version synced to `2.4.1`.
+- **Verification**: local Playwright checks on Chrome across desktop (1440px) and mobile (390px) plus 320/360/430/768/1024 widths confirmed aligned boxes, uniform control/tab heights, zero horizontal overflow, and matching dialog gutters; GitHub Actions CI checked after push.
 
 ### 2.4.0 - fix FedCM Google credential parsing so mobile sign-in completes
 
